@@ -17,6 +17,8 @@
 
 ## 1. OAuth bridge for claude.ai (blocks public connectors)
 
+**Filed as [appmixer-core#4911](https://github.com/Appmixer-ai/appmixer-core/issues/4911)** (2026-10-27).
+
 **Problem:** claude.ai connectors do not accept user-pasted bearer tokens — they require
 OAuth 2.0 (CIMD preferred, DCR as a fallback; callback `https://claude.ai/api/mcp/auth_callback`).
 We can add an OAuth authorization server to the MCP server (the SDK's `mcpAuthRouter`),
@@ -53,6 +55,8 @@ password; an administrator can see issued tokens and invalidate them.
 
 ## 3. Official per-tenant hosting at `api.TENANT.appmixer.cloud/mcp`
 
+**Filed as [appmixer-core#4910](https://github.com/Appmixer-ai/appmixer-core/issues/4910)** (2026-10-27).
+
 **Problem:** today the remote server is self-hosted (Docker behind the customer's own
 reverse proxy). For customers we want the MCP endpoint to be part of the tenant deployment.
 
@@ -78,10 +82,9 @@ timeout returned as HTTP 200 (the polling route is gone entirely) and the fragil
 - the token is checked by a hand-rolled `jwt.verify` outside the auth pipeline.
 
 **Where it stands for us:** `TOOLS=mcpgateway` is covered by a live suite
-(`test/e2e-gateway.mjs`) that skips itself on a tenant without the module. It has not yet
-had a real run — the repository secrets still point at the `your-saas` test tenant, which
-does not have the module. Repointing them at the dev instance is three secret values and a
-user, and needs no change to `ci.yml`.
+(`test/e2e-gateway.mjs`) that skips itself on a tenant without the module. It has passed live
+against the dev instance since 2026-10-21. That run found one more defect: the module drops
+private components (such as `MockValue`) silently instead of reporting them.
 
 ## 5. Finer-grained ACL (nice to have)
 
@@ -107,6 +110,6 @@ The earlier order put tokens first, which was right while bearer mode was the on
 story. It is no longer: handing out 30-day JWTs is a reason not to publish widely, not a
 reason the connector cannot exist.
 
-The MCPB (desktop extension) route to claude.ai depends on none of this — it needs the npm
-release and docs PR #157, both inside our own control. See "Directory readiness" in
+The MCPB (desktop extension) route to claude.ai depends on none of this — the npm release
+and the public documentation it needed are both done. See "Directory readiness" in
 `docs/gaps-and-roadmap.md`.

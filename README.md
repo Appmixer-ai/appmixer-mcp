@@ -33,9 +33,10 @@ Add the server to your MCP client. A typical configuration:
 With Claude Code:
 
 ```bash
-claude mcp add appmixer npx appmixer-mcp \
+claude mcp add appmixer \
   -e APPMIXER_BASE_URL="https://api.YOUR_TENANT.appmixer.cloud" \
-  -e APPMIXER_ACCESS_TOKEN="..."
+  -e APPMIXER_ACCESS_TOKEN="..." \
+  -- npx appmixer-mcp
 ```
 
 ## Desktop bundle (MCPB)
@@ -235,10 +236,13 @@ git push --follow-tags origin main # the v* tag runs .github/workflows/release.y
 
 ## Project documentation
 
+Customer-facing documentation: <https://docs.appmixer.com/getting-started/appmixer-mcp-server>.
+
 - [`docs/status.md`](docs/status.md) — where the work stands and what it is waiting on
 - [`docs/flow-authoring-guide.md`](docs/flow-authoring-guide.md) — the flow descriptor format (embedded in the server)
 - [`docs/mcptools-endpoints.md`](docs/mcptools-endpoints.md) — the MCP Gateway module's endpoints and known issues
 - [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md) — work that depends on the Appmixer platform team
+- [`docs/tenant-coverage.md`](docs/tenant-coverage.md) — what it takes to run a whole tenant from MCP
 - [`docs/gaps-and-roadmap.md`](docs/gaps-and-roadmap.md) — honest self-assessment against MCP standards and the roadmap
 - [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md)
 
