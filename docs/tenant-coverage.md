@@ -72,10 +72,10 @@ looks when it is not opened from Studio.
 
 | Area | Routes | What it enables |
 |---|---|---|
-| Users | `/users…`, `/user/reset-password` | list, create, edit, delete users |
-| User groups | `/user-groups…` | groups and membership |
+| Users | `/users…`, `/user/reset-password` | ✅ list, create (password set by the user via email), edit, delete |
+| User groups | `/user-groups…` | ✅ list, create, add/remove members, delete (refused while the group owns data) |
 | ACL | `/acl…` | read and change role rules |
-| **Connector configuration** | `/service-config…` | OAuth client IDs/secrets and other per-connector settings; without them a new tenant cannot connect accounts |
+| **Connector configuration** | `/service-config…` | 🟡 list, read (secrets hidden), set non-secret settings, delete. Secrets cannot be set through MCP on purpose; until core offers a ticketed form like the one for accounts, they are set in the Backoffice |
 | Tenant configuration | `/config` | system settings (Copilot keys and others) |
 | Connectors installed | `/components` (POST, DELETE) | upload and remove modules — point 4 |
 | Categories, public files | `/categories`, `/public-files` | catalogue appearance |

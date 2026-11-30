@@ -92,7 +92,7 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `APPMIXER_ACCESS_TOKEN` | Appmixer access token (JWT). Recommended over username/password. |
 | `APPMIXER_USERNAME` | Appmixer username — only needed when no token is provided, or to let the server renew expired tokens automatically. |
 | `APPMIXER_PASSWORD` | Appmixer password (see above). |
-| `TOOLS` | Enabled toolsets, comma-separated: `flows`, `authoring`, `accounts`, `data`, `insights`, `mcpgateway`; `api` is the first five, `all` everything. Default `api,mcpgateway`. See [Tools](#tools). |
+| `TOOLS` | Enabled toolsets, comma-separated: `flows`, `authoring`, `accounts`, `data`, `insights`, `mcpgateway`, `admin`; `api` is the first five, `all` everything. Default `api,mcpgateway`. See [Tools](#tools). |
 
 ### Authentication notes
 
@@ -117,6 +117,11 @@ watches flows can run with `TOOLS=flows,insights`. Sizes as measured from
 | `data` | 11 | 1,700 |
 | `insights` | 8 | 1,600 |
 | `mcpgateway` | dynamic | — |
+| `admin` | 13 | 2,000 |
+
+`admin` is never part of the default or of `api`: it needs a token with the
+admin scope and acts on the whole tenant, so enable it explicitly
+(`TOOLS=api,admin`; `all` includes it).
 
 `get_tenant_info` is always registered: the tenant's appmixer-core version,
 tenant ID and Studio URL, and whether that core is supported (6.5 and newer).
@@ -215,6 +220,26 @@ All tools ship proper MCP annotations (`readOnlyHint`, `destructiveHint`), so
 well-behaved clients auto-allow reads and always confirm destructive calls.
 Errors are returned as actionable `isError` results with the API status and a
 hint on how to fix the problem.
+
+### Admin (`TOOLS=admin`)
+
+Backoffice tasks, for a user with the admin scope. Connector secrets and
+passwords never go through the chat: secret-looking settings are hidden when
+read and refused when written (set them in the Backoffice), and a new user
+gets a password nobody sees plus an email to set their own.
+
+| Tool | Kind | Description |
+|---|---|---|
+| `list_connector_configs` / `get_connector_config` | read | Tenant-wide connector configuration (OAuth client IDs and other settings), what is missing or invalid; secrets shown only as "set". |
+| `set_connector_config` | destructive | Set non-secret settings of a connector's configuration; secrets are refused. |
+| `delete_connector_config` | destructive | Remove a connector's configuration. |
+| `list_users` | read | Users with their scopes. |
+| `create_user` | write | Create a user; Appmixer emails them a link to set their password. |
+| `update_user` | destructive | Change email, username or scopes (granting admin included). |
+| `delete_user` | destructive | Delete a user with all their flows, accounts, stores and files. |
+| `list_user_groups` / `create_user_group` | read / write | User groups and their members. |
+| `add_group_members` / `remove_group_member` | write / destructive | Group membership. |
+| `delete_user_group` | destructive | Delete a group; refused while it still owns data. |
 
 ### MCP Gateway tools (`TOOLS=mcpgateway`)
 
