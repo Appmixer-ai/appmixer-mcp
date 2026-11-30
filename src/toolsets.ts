@@ -11,8 +11,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
  * - data: data stores and files
  * - insights: runs, logs, failed messages, usage
  * - mcpgateway: tools published by MCP Gateway components (dynamic)
+ * - admin: Backoffice tasks (connector configuration, users, groups); never
+ *   in the default, because every tool there acts on the whole tenant
  */
-export const TOOLSETS = ['flows', 'authoring', 'accounts', 'data', 'insights', 'mcpgateway'] as const;
+export const TOOLSETS = ['flows', 'authoring', 'accounts', 'data', 'insights', 'mcpgateway', 'admin'] as const;
 export type Toolset = typeof TOOLSETS[number];
 
 /** Names that stand for several toolsets. `api` keeps its meaning from before the split. */
@@ -86,7 +88,21 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     list_unprocessed_messages: 'insights',
     get_unprocessed_message: 'insights',
     retry_unprocessed_message: 'insights',
-    delete_unprocessed_message: 'insights'
+    delete_unprocessed_message: 'insights',
+
+    list_connector_configs: 'admin',
+    get_connector_config: 'admin',
+    set_connector_config: 'admin',
+    delete_connector_config: 'admin',
+    list_users: 'admin',
+    create_user: 'admin',
+    update_user: 'admin',
+    delete_user: 'admin',
+    list_user_groups: 'admin',
+    create_user_group: 'admin',
+    add_group_members: 'admin',
+    remove_group_member: 'admin',
+    delete_user_group: 'admin'
 };
 
 /** Expand `TOOLS` names and aliases into toolsets; unknown names are an error, not a silent no-op. */

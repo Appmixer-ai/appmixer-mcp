@@ -722,6 +722,89 @@ export class AppmixerClient {
         return events;
     }
 
+    // ---- Admin (Backoffice) — every route below needs the admin scope ----
+
+    /** System-wide connector configurations (no user- or scope-specific ones). */
+    listServiceConfigs() {
+        return this.request<Record<string, unknown>[]>('/service-config');
+    }
+
+    /** A connector's configuration with its schema and validation errors, when the connector declares one. */
+    getServiceConfigStatus(serviceId: string) {
+        return this.request<{
+            errors?: unknown[] | null;
+            configurationSchema?: Record<string, unknown>;
+            configurationValues?: Record<string, unknown>;
+        }>(`/service-config/status/${encodeURIComponent(serviceId)}`);
+    }
+
+    /** Merges `values` into the system-wide configuration, creating it if needed. */
+    updateServiceConfig(serviceId: string, values: Record<string, unknown>) {
+        return this.request<Record<string, unknown>>(`/service-config/${encodeURIComponent(serviceId)}`,
+            { method: 'PUT', body: values });
+    }
+
+    deleteServiceConfig(serviceId: string) {
+        return this.request(`/service-config/${encodeURIComponent(serviceId)}`, { method: 'DELETE' });
+    }
+
+    listUsers(options: { pattern?: string; limit?: number; offset?: number } = {}) {
+        return Promise.all([
+            this.request<Record<string, unknown>[]>('/users', {
+                query: { pattern: options.pattern, limit: options.limit, offset: options.offset }
+            }),
+            this.request<{ count?: number }>('/users/count', { query: { pattern: options.pattern } })
+                .catch(() => ({ count: undefined }))
+        ]).then(([users, total]) => ({ users, total: total.count }));
+    }
+
+    /**
+     * Create a user as an admin. Core requires a password; callers pass one
+     * nobody sees and send a reset email. The response carries the new user's
+     * token, which callers must not pass on.
+     */
+    createUser(body: { username: string; email: string; password: string }) {
+        return this.request<{ user?: Record<string, unknown>; token?: string; [key: string]: unknown }>(
+            '/user', { method: 'POST', body });
+    }
+
+    /** Ask core to email the user a link to set their password; 503 when the tenant sends no email. */
+    requestPasswordReset(email: string) {
+        return this.request<{ message?: string }>('/user/forgot-password', { method: 'POST', body: { email } });
+    }
+
+    updateUser(userId: string, changes: { email?: string; username?: string; scope?: string[] }) {
+        return this.request<Record<string, unknown>>(`/users/${encodeURIComponent(userId)}`,
+            { method: 'PUT', body: changes });
+    }
+
+    deleteUser(userId: string) {
+        return this.request<Record<string, unknown>>(`/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    }
+
+    listUserGroups() {
+        return this.request<Record<string, unknown>[]>('/user-groups');
+    }
+
+    createUserGroup(name: string) {
+        return this.request<Record<string, unknown>>('/user-groups', { method: 'POST', body: { name } });
+    }
+
+    addUserGroupMembers(groupId: string, userIds: string[]) {
+        return this.request<unknown>(`/user-groups/${encodeURIComponent(groupId)}/members`,
+            { method: 'POST', body: { userIds } });
+    }
+
+    removeUserGroupMember(groupId: string, userId: string) {
+        return this.request(`/user-groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userId)}`,
+            { method: 'DELETE' });
+    }
+
+    /** Never forced: core refuses while the group still owns flows, accounts or data. */
+    deleteUserGroup(groupId: string) {
+        return this.request<unknown>(`/user-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+    }
+
     getGateways() {
         return this.request<Gateway[]>('/plugins/appmixer/ai/mcptools/gateways');
     }
