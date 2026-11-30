@@ -58,6 +58,13 @@ try {
     const literal = await call('get_store_records', { store_id: storeId, search: 'order.1' });
     assert(literal.total === 0, `search must be literal, got ${JSON.stringify(literal)}`);
 
+    // Export returns the records; saved to files it must be deleted again.
+    const exported = await call('export_store', { store_id: storeId, format: 'csv' });
+    assert(typeof exported === 'string' && exported.includes('order-1'), `export_store csv: ${exported}`);
+    const saved = await call('export_store', { store_id: storeId, format: 'json', save_to_files: true });
+    assert(saved.fileId, `export_store save_to_files: ${JSON.stringify(saved)}`);
+    await call('delete_file', { file_id: saved.fileId });
+
     await call('delete_store_record', { store_id: storeId, key: 'a.b' });
     await call('rename_store', { store_id: storeId, name: `${name}-renamed` });
     const { stores } = await call('list_stores');
@@ -100,6 +107,16 @@ if (accounts.length) {
 } else {
     console.log('-- accounts: the user has none; test_account and get_account_flows skipped');
 }
+
+// Context, limits, URL aliases and own OAuth apps: read-only.
+const context = await call('get_context');
+assert(context.current?.type === 'personal' && Array.isArray(context.groups), `get_context: ${JSON.stringify(context)}`);
+const limits = await call('get_limits');
+assert(limits.storage && limits.flows, `get_limits: ${JSON.stringify(limits)}`);
+const aliases = await call('list_url_aliases');
+assert(Array.isArray(aliases.aliases), `list_url_aliases: ${JSON.stringify(aliases)}`);
+const oauthApps = await call('list_oauth_apps');
+assert(Array.isArray(oauthApps.apps), `list_oauth_apps: ${JSON.stringify(oauthApps)}`);
 
 // Integrations: read-only. Checks the type filters the tool sends are ones
 // core accepts; the user may have no integrations at all.

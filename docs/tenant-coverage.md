@@ -32,23 +32,23 @@ Legend: ✅ covered · 🟡 partly · ❌ missing.
 | Area | Routes | Today | Gap |
 |---|---|---|---|
 | Flows: CRUD, start/stop, clone, validate, test | `/flows…` | ✅ | — |
-| Flow versions | `/flows/{id}/versions…` | 🟡 list, create, restore | get, rename, delete, clone a version |
+| Flow versions | `/flows/{id}/versions…` | ✅ list, create, restore, get (with the changes since), label, delete, clone (`clone_flow` with `version_id`) | — |
 | Flow runs and status | `/logs` grouped by `correlationId`, `/coordinator/status` | ✅ `list_flow_runs`, `get_flow_status` | core has no runs endpoint; `list_flow_runs` groups the latest log records by `correlationId`, so older runs can be missing |
 | Logs | `/logs`, `/logs/{index}/{id}` | ✅ `get_flow_logs` (newest first, per run, errors only, paging), `get_log` | logs across flows, not only per flow |
 | Unprocessed messages | `/unprocessed-messages…` | ✅ | — |
 | Components and apps catalogue | `/apps`, `/components`, `/categories` | ✅ | — |
 | Accounts (connections) | `/accounts…`, `/auth…` | ✅ list, connect (`connect_account`), test, rename, delete, flows using an account, assign | share/unshare belongs to Integrations; injecting credentials through the API is left out on purpose (secrets would pass through the chat) |
-| Data stores | `/stores`, `/store…` | ✅ list, create, rename, delete; records get/search/set/delete | export (a file download, waits for files support); bulk record delete |
+| Data stores | `/stores`, `/store…` | ✅ list, create, rename, delete; records get/search/set/delete; export (`export_store`, optionally into the file storage) | bulk record delete |
 | Files | `/files…` | ✅ list, read, upload, delete | upload is one chunk up to 5 MB; bulk delete |
-| Webhook URLs, URL aliases | `/triggers/{id}/url`, `/url-aliases…` | 🟡 trigger URL | aliases (stable public webhook URLs) |
+| Webhook URLs, URL aliases | `/triggers/{id}/url`, `/url-aliases…` | ✅ trigger URL; `list_url_aliases`, `set_url_alias` (create or repoint), `delete_url_alias` | — |
 | Integrations (templates and instances) | `/integrations…`, `/flows` filtered by type | 🟡 `list_integrations` (drafts, templates, instances of a template), `update_integration_instances`, `delete_integration`, `get_integration_task` | publishing a draft (draft → template with wizard and shared accounts) is Studio client code with no API of its own; core endpoint needed. `update-integration-instances` reads its options from `req.pre.query`, which is never set, so `inProgressData`/`validate` sent by Studio are ignored |
 | Insights charts and telemetry | `/charts…`, `/telemetry…` | 🟡 `get_usage` | charts are UI-only and can wait |
-| Modifiers | `/modifiers`, `/modifiers/transform` | 🟡 list | try a modifier expression (`/modifiers/transform`) |
-| Custom OAuth app per user | `/user-service-config…` | ❌ | needed when a user brings their own OAuth client |
+| Modifiers | `/modifiers`, `/modifiers/transform` | ✅ `list_modifiers`, `try_modifier` | — |
+| Custom OAuth app per user | `/user-service-config…` | 🟡 `list_oauth_apps`, `delete_oauth_app`, `connect_account` with `oauth_app` | adding one needs the client secret, so it stays in Studio (secrets never go through the chat) |
 | Knowledge bases | `/knowledgebases…` | ❌ | CRUD, ingest, retrieve |
 | Automation Hub | `/automation-hub…` | ❌ | settings and analytics |
-| Group context | `/auth/available-contexts`, `/auth/switch-context` | ❌ | act in a user group instead of the personal context |
-| Quotas seen by the user | `/quota/storage`, `/quota/flows` | ❌ | read only |
+| Group context | `/auth/available-contexts`, `/auth/switch-context` | ✅ `get_context`, `switch_context` (always registered; the session keeps the group across re-logins) | — |
+| Quotas seen by the user | `/quota/storage`, `/quota/flows` | ✅ `get_limits` | — |
 
 ### The one that blocks "no UI": connecting an account
 

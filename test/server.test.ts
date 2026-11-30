@@ -42,21 +42,23 @@ describe('appmixer MCP server', () => {
         const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]));
 
         expect(Object.keys(byName).sort()).toEqual([
-            'assign_account', 'clone_flow', 'connect_account', 'create_flow',
-            'create_flow_version', 'create_store', 'delete_account', 'delete_file',
-            'delete_flow', 'delete_integration', 'delete_store', 'delete_store_record', 'delete_unprocessed_message',
+            'assign_account', 'clone_flow', 'connect_account', 'create_flow', 'create_flow_version',
+            'create_store', 'delete_account', 'delete_file', 'delete_flow', 'delete_flow_version',
+            'delete_integration', 'delete_oauth_app', 'delete_store', 'delete_store_record',
+            'delete_unprocessed_message', 'delete_url_alias', 'export_store',
             'get_account_connection', 'get_account_flows', 'get_component_options',
-            'get_components', 'get_flow', 'get_flow_accounts', 'get_flow_authoring_guide',
-            'get_flow_logs', 'get_flow_status', 'get_flow_variables', 'get_integration_task', 'get_log',
-            'get_store_records', 'get_tenant_info', 'get_trigger_url',
-            'get_unprocessed_message', 'get_usage', 'list_accounts', 'list_apps', 'list_files',
-            'list_flow_runs', 'list_flow_versions', 'list_flows', 'list_integrations', 'list_modifiers',
-            'list_stores', 'list_unprocessed_messages', 'read_component_trigger', 'read_file',
-            'rename_account', 'rename_store', 'restore_flow_version',
-            'retry_unprocessed_message', 'send_app_event', 'set_store_record', 'start_flow',
-            'stop_flow', 'test_account', 'test_flow', 'trigger_component', 'update_flow',
-            'update_integration_instances',
-            'upload_file', 'validate_flow'
+            'get_components', 'get_context', 'get_flow', 'get_flow_accounts',
+            'get_flow_authoring_guide', 'get_flow_logs', 'get_flow_status', 'get_flow_variables',
+            'get_flow_version', 'get_integration_task', 'get_limits', 'get_log',
+            'get_store_records', 'get_tenant_info', 'get_trigger_url', 'get_unprocessed_message',
+            'get_usage', 'label_flow_version', 'list_accounts', 'list_apps', 'list_files',
+            'list_flow_runs', 'list_flow_versions', 'list_flows', 'list_integrations',
+            'list_modifiers', 'list_oauth_apps', 'list_stores', 'list_unprocessed_messages',
+            'list_url_aliases', 'read_component_trigger', 'read_file', 'rename_account',
+            'rename_store', 'restore_flow_version', 'retry_unprocessed_message', 'send_app_event',
+            'set_store_record', 'set_url_alias', 'start_flow', 'stop_flow', 'switch_context',
+            'test_account', 'test_flow', 'trigger_component', 'try_modifier', 'update_flow',
+            'update_integration_instances', 'upload_file', 'validate_flow'
         ]);
         expect(byName.list_flows.annotations?.readOnlyHint).toBe(true);
         expect(byName.delete_flow.annotations?.destructiveHint).toBe(true);
@@ -280,7 +282,7 @@ describe('appmixer MCP server', () => {
 
         await expect(app.gatewayManager!.refresh()).resolves.toBe(false);
         const { tools } = await client.listTools();
-        expect(tools.length).toBe(57); // API + authoring tools only, no crash.
+        expect(tools.length).toBe(70); // API + authoring tools only, no crash.
     });
 
     it('re-registers a gateway tool whose schema changed under the same name', async () => {

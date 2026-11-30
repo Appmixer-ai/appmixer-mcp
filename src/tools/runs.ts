@@ -162,6 +162,21 @@ export function registerRunTools(server: McpServer, client: AppmixerClient): voi
         const range = defaultRange(from, to);
         return textResult(await client.getTelemetry(range));
     }));
+
+    server.registerTool('get_limits', {
+        title: 'Get Limits',
+        description: 'The limits that apply to the user and how much is used: storage quota ' +
+            '(stores, files) and the number of flows and running flows. Check it when creating or ' +
+            'starting a flow fails with a limit error.',
+        inputSchema: {},
+        annotations: { readOnlyHint: true }
+    }, safeHandler(async () => {
+        const [storage, flows] = await Promise.all([
+            client.getStorageQuota().catch(err => ({ unavailable: (err as Error).message })),
+            client.getFlowLimits().catch(err => ({ unavailable: (err as Error).message }))
+        ]);
+        return textResult({ storage, flows });
+    }));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
