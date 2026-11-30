@@ -159,7 +159,7 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 |---|---|---|
 | `list_stores` / `create_store` | read / write | Data stores the flows read and write. |
 | `rename_store` / `delete_store` | write / destructive | Rename a store, or delete it with all its records. |
-| `get_store_records` | read | Records of a store, with the total count; `search` finds text in keys and values. |
+| `get_store_records` | read | Records of a store, with the total count; `search` finds text in keys (and in values that are plain text). |
 | `set_store_record` | write | Create or overwrite one record (the value is stored verbatim). |
 | `delete_store_record` | destructive | Delete one record. |
 | `list_flow_versions` | read | Saved snapshots of a flow. |

@@ -368,8 +368,9 @@ export class AppmixerClient {
 
     /**
      * `search` is matched as plain text against the key (case-sensitive) and
-     * the value (case-insensitive); core would treat it as a regex without
-     * `escapePattern`.
+     * the value (case-insensitive) — but core runs the regex on the value
+     * field as a whole, so object values never match (checked live). Without
+     * `escapePattern` core would treat it as a regex.
      */
     getStoreRecords(storeId: string, options: { limit?: number; offset?: number; search?: string } = {}) {
         return this.request<Record<string, unknown>[]>('/store', {

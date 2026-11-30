@@ -63,11 +63,12 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
         title: 'Get Data Store Records',
         description: 'Read records of a data store: their keys, values and timestamps. Use it to ' +
             'see what a flow has stored, or to check the data a flow is about to read. `search` ' +
-            'finds records by text in the key or the value.',
+            'finds records by text in the key, or in the value when the value is plain text.',
         inputSchema: {
             store_id: z.string().min(1).describe('The ID of the store (see list_stores).'),
-            search: z.string().min(1).optional().describe('Plain text to look for: matches keys ' +
-                '(case-sensitive) and values (case-insensitive). `total` then counts the matches.'),
+            search: z.string().min(1).optional().describe('Plain text to look for. Matches keys ' +
+                '(case-sensitive) and text values (case-insensitive); values that are objects are ' +
+                'not searched. `total` then counts the matches.'),
             limit: z.number().int().min(1).max(100).default(20),
             offset: z.number().int().min(0).default(0)
         },
