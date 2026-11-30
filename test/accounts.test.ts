@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import { createAppmixerServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
 import { compatibilityWarning, parseVersion, supportsCore } from '../src/tenant.js';
@@ -9,7 +10,8 @@ import { futureJwt, jsonResponse } from './helpers.js';
 
 const BASE_URL = 'https://api.tenant.appmixer.cloud';
 
-async function connectedClient() {
+/** `elicit` makes the client declare URL elicitation and answer each request with it. */
+async function connectedClient(elicit?: (params: Record<string, unknown>) => ElicitResult) {
     const config = loadConfig({
         APPMIXER_BASE_URL: BASE_URL,
         APPMIXER_ACCESS_TOKEN: futureJwt(),
@@ -17,7 +19,11 @@ async function connectedClient() {
     });
     const app = createAppmixerServer(config, () => {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    const client = new Client({ name: 'test-client', version: '1.0.0' },
+        elicit ? { capabilities: { elicitation: { url: {} } } } : undefined);
+    if (elicit) {
+        client.setRequestHandler(ElicitRequestSchema, async request => elicit(request.params));
+    }
     await Promise.all([app.server.connect(serverTransport), client.connect(clientTransport)]);
     return client;
 }
@@ -111,6 +117,8 @@ describe('account tools', () => {
             url: `${BASE_URL}/auth-service?ticket=u1:abc`,
             fields: [{ name: 'apiKey', label: 'API Key' }]
         });
+        // Without URL elicitation the model has to relay the link, and is told so.
+        expect(resultJson(result).next).toMatch(/cannot see this tool result/);
         expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/auth/ticket`);
         expect(fetchMock.mock.calls[0][1].method).toBe('POST');
         const authUrl = new URL(fetchMock.mock.calls[1][0]);
@@ -166,5 +174,42 @@ describe('account tools', () => {
         });
         expect(expired.isError).toBe(true);
         expect((expired.content as { text: string }[])[0].text).toMatch(/expired ticket/);
+    });
+
+    it('connect_account shows the link through the client and waits for the result', async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ ticket: 'u1:abc' }))
+            .mockResolvedValueOnce(jsonResponse({ authUrl: 'https://slack.com/oauth/v2/authorize?x=1' }))
+            .mockResolvedValueOnce(jsonResponse({
+                finished: true, accountId: 'a1', service: 'appmixer:slack', componentIds: ['c1']
+            }))
+            .mockResolvedValueOnce(jsonResponse([{ accountId: 'a1', service: 'appmixer:slack', name: 'acme' }]));
+        const elicited: Record<string, unknown>[] = [];
+        const client = await connectedClient(params => {
+            elicited.push(params);
+            return { action: 'accept' };
+        });
+
+        const result = await client.callTool({
+            name: 'connect_account', arguments: { type: 'appmixer.slack.list.SendChannelMessage', component_id: 'c1' }
+        });
+
+        expect(elicited).toHaveLength(1);
+        expect(elicited[0]).toMatchObject({ mode: 'url', url: 'https://slack.com/oauth/v2/authorize?x=1' });
+        expect(resultJson(result)).toMatchObject({
+            status: 'connected', accountId: 'a1', name: 'acme', assignedToComponents: ['c1']
+        });
+    });
+
+    it('connect_account reports a declined link without polling', async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ ticket: 'u1:abc' }))
+            .mockResolvedValueOnce(jsonResponse({ authUrl: 'https://slack.com/oauth/v2/authorize?x=1' }));
+        const client = await connectedClient(() => ({ action: 'decline' }));
+
+        const result = await client.callTool({ name: 'connect_account', arguments: { type: 'appmixer.slack' } });
+
+        expect(resultJson(result)).toMatchObject({ status: 'declined' });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

@@ -26,9 +26,10 @@ authenticated user's tenant.
   creating the flow, get_flow_variables returns the exact variable paths and
   test_flow lets you dry-run a component with sample input before starting.
 - Components of third-party apps need a connected account: check with
-  get_flow_accounts; if none fits, connect_account gives the user a URL to sign
-  in to the service (never ask for keys or passwords in chat), then
-  get_account_connection waits for the result; bind with assign_account.
+  get_flow_accounts; if none fits, call connect_account (never ask for keys or
+  passwords in chat). If it returns a url, the user has not seen it: show it,
+  end your turn, and call get_account_connection only after they say they are
+  done. Bind other components with assign_account.
 - Additional tools may appear or disappear at runtime: any flow that contains a
   running "MCP Gateway" component contributes its connected tools to this server.`;
 

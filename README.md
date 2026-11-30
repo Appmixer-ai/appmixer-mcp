@@ -146,7 +146,7 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | Tool | Kind | Description |
 |---|---|---|
 | `get_tenant_info` | read | The tenant's appmixer-core version, tenant ID and Studio URL, and whether that core is supported (6.5 and newer). |
-| `connect_account` | write | Start connecting a third-party account: returns a URL the user opens (the service's sign-in page, or a short form for API keys) and a ticket. Keys and passwords never go through the chat. |
+| `connect_account` | write | Connect a third-party account. The user finishes on the service's sign-in page or a short form for API keys, so keys and passwords never go through the chat. Clients with MCP URL elicitation (Claude Code) show the link themselves and the tool returns the finished connection; elsewhere it returns the link and a ticket. |
 | `get_account_connection` | read | Wait for a connection started by `connect_account`; returns the new account and the component it was assigned to. |
 
 ### Data, versions and modifiers (`TOOLS=api`)
