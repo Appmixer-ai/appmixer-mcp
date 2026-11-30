@@ -72,7 +72,7 @@
         "tools": {
             "type": "string",
             "title": "Enabled tool groups",
-            "description": "Comma-separated: \"api\" for flow and authoring tools, \"mcpgateway\" for tools published by MCP Gateway components in your flows.",
+            "description": "Comma-separated toolsets: flows, authoring, accounts, data, insights, mcpgateway (tools published by MCP Gateway components in your flows). \"api\" is the first five, \"all\" everything.",
             "default": "api,mcpgateway",
             "required": false
         }

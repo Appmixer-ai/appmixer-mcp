@@ -11,32 +11,42 @@ import { compatibilityWarning } from './tenant.js';
 import { GatewayManager, type Logger } from './tools/gateway.js';
 import { FLOW_AUTHORING_GUIDE } from './guide.js';
 import { VERSION } from './version.js';
+import { scopedServer, type Toolset } from './toolsets.js';
 
 export { VERSION } from './version.js';
 
-const INSTRUCTIONS = `Tools for the Appmixer workflow-automation platform, operating on the
-authenticated user's tenant.
-
-- Flow IDs are not guessable: call list_flows first.
+/** Instruction paragraphs per toolset; only enabled ones reach the client. */
+const INSTRUCTION_PARTS: [Toolset | 'always', string][] = [
+    ['always', `Tools for the Appmixer workflow-automation platform, operating on the
+authenticated user's tenant.`],
+    ['flows', `- Flow IDs are not guessable: call list_flows first.
 - get_flow without include_descriptor lists the flow's components and their IDs
   (needed by trigger_component); request the full descriptor only when you need
-  the wiring details.
-- To BUILD or MODIFY a flow: read get_flow_authoring_guide first, discover exact
+  the wiring details.`],
+    ['authoring', `- To BUILD or MODIFY a flow: read get_flow_authoring_guide first, discover exact
   component types/ports/fields with list_apps + get_components, then create_flow,
   fix errors reported by validate_flow via update_flow, and finally start_flow.
   Never guess component types, port names or output variable paths — after
   creating the flow, get_flow_variables returns the exact variable paths and
-  test_flow lets you dry-run a component with sample input before starting.
-- Components of third-party apps need a connected account: check with
+  test_flow lets you dry-run a component with sample input before starting.`],
+    ['accounts', `- Components of third-party apps need a connected account: check with
   get_flow_accounts; if none fits, call connect_account (never ask for keys or
   passwords in chat). If it returns a url, the user has not seen it: show it,
   end your turn, and call get_account_connection only after they say they are
-  done. Bind other components with assign_account.
-- To find out why a flow misbehaves: list_flow_runs, then get_flow_logs with the
+  done. Bind other components with assign_account.`],
+    ['insights', `- To find out why a flow misbehaves: list_flow_runs, then get_flow_logs with the
   run's correlation_id (errors_only for failures), get_log for a whole message,
-  and list_unprocessed_messages for messages parked after an error.
-- Additional tools may appear or disappear at runtime: any flow that contains a
-  running "MCP Gateway" component contributes its connected tools to this server.`;
+  and list_unprocessed_messages for messages parked after an error.`],
+    ['mcpgateway', `- Additional tools may appear or disappear at runtime: any flow that contains a
+  running "MCP Gateway" component contributes its connected tools to this server.`]
+];
+
+export function instructionsFor(tools: ReadonlySet<Toolset>): string {
+    return INSTRUCTION_PARTS
+        .filter(([set]) => set === 'always' || tools.has(set))
+        .map(([, text]) => text)
+        .join('\n\n');
+}
 
 export interface AppmixerMcpServer {
     server: McpServer;
@@ -51,16 +61,18 @@ export function createAppmixerServer(config: Config, log: Logger): AppmixerMcpSe
     const client = new AppmixerClient(config);
     const server = new McpServer(
         { name: 'appmixer', version: VERSION },
-        { instructions: INSTRUCTIONS }
+        { instructions: instructionsFor(config.tools) }
     );
 
-    if (config.tools.has('api')) {
-        registerApiTools(server, client);
-        registerAuthoringTools(server, client);
-        registerDataTools(server, client);
-        registerAccountTools(server, client);
-        registerRunTools(server, client);
-        registerFileTools(server, client);
+    // Every module registers through a view that drops tools of disabled toolsets.
+    const tools = scopedServer(server, config.tools);
+    registerApiTools(tools, client);
+    registerAuthoringTools(tools, client);
+    registerDataTools(tools, client);
+    registerAccountTools(tools, client);
+    registerRunTools(tools, client);
+    registerFileTools(tools, client);
+    if (config.tools.has('authoring')) {
         server.registerResource(
             'flow-authoring-guide',
             'appmixer://guides/flow-authoring',

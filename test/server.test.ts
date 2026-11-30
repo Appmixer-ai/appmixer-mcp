@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createAppmixerServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
+import { TOOL_TOOLSET } from '../src/toolsets.js';
 import { futureJwt, jsonResponse } from './helpers.js';
 
 const BASE_URL = 'https://api.tenant.appmixer.cloud';
@@ -69,6 +70,31 @@ describe('appmixer MCP server', () => {
             expect(tool.annotations?.title || (tool as { title?: string }).title).toBeTruthy();
             expect(tool.description).toBeTruthy();
         }
+    });
+
+    it('registers only the tools of the enabled toolsets, plus the core ones', async () => {
+        const { client } = await connectedClient('flows,insights');
+        const { tools } = await client.listTools();
+        const names = tools.map(tool => tool.name);
+        const expected = Object.entries(TOOL_TOOLSET)
+            .filter(([, set]) => set === 'core' || set === 'flows' || set === 'insights')
+            .map(([name]) => name);
+        expect(names.sort()).toEqual(expected.sort());
+        expect(names).toContain('get_tenant_info');
+        expect(names).not.toContain('create_flow');
+
+        const { instructions } = { instructions: client.getInstructions() ?? '' };
+        expect(instructions).toContain('list_flows');
+        expect(instructions).not.toContain('connect_account');
+        expect(instructions).not.toContain('get_flow_authoring_guide');
+        // The guide resource belongs to authoring.
+        await expect(client.listResources()).rejects.toThrow();
+    });
+
+    it('maps every registered tool to a toolset, and no stale entries', async () => {
+        const { client } = await connectedClient('all');
+        const { tools } = await client.listTools();
+        expect(tools.map(tool => tool.name).sort()).toEqual(Object.keys(TOOL_TOOLSET).sort());
     });
 
     it('list_flows returns compact rows', async () => {

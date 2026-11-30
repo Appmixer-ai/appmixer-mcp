@@ -92,7 +92,7 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `APPMIXER_ACCESS_TOKEN` | Appmixer access token (JWT). Recommended over username/password. |
 | `APPMIXER_USERNAME` | Appmixer username — only needed when no token is provided, or to let the server renew expired tokens automatically. |
 | `APPMIXER_PASSWORD` | Appmixer password (see above). |
-| `TOOLS` | Enabled tool groups, comma-separated. Default `api,mcpgateway`. |
+| `TOOLS` | Enabled toolsets, comma-separated: `flows`, `authoring`, `accounts`, `data`, `insights`, `mcpgateway`; `api` is the first five, `all` everything. Default `api,mcpgateway`. See [Tools](#tools). |
 
 ### Authentication notes
 
@@ -103,52 +103,73 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
   capabilities are limited by ACL.
 
 ## Tools
+Tools come in toolsets, chosen with `TOOLS` (comma-separated). The default,
+`api,mcpgateway`, enables everything; `api` stands for the five toolsets below.
+Every tool schema costs context in each conversation, so a client that only
+watches flows can run with `TOOLS=flows,insights`. Sizes as measured from
+`tools/list` (tokens estimated as characters / 4):
 
-### API tools (`TOOLS=api`)
+| Toolset | Tools | ≈ Tokens |
+|---|---|---|
+| `flows` | 14 | 2,200 |
+| `authoring` | 10 | 2,600 |
+| `accounts` | 9 | 1,600 |
+| `data` | 11 | 1,700 |
+| `insights` | 8 | 1,600 |
+| `mcpgateway` | dynamic | — |
+
+`get_tenant_info` is always registered: the tenant's appmixer-core version,
+tenant ID and Studio URL, and whether that core is supported (6.5 and newer).
+An unknown name in `TOOLS` stops the server with an error instead of quietly
+registering nothing.
+
+### Flows (`TOOLS=flows`)
+
+Run and watch existing automations.
 
 | Tool | Kind | Description |
 |---|---|---|
 | `list_flows` | read | List flows (pattern filter, pagination). |
 | `get_flow` | read | Flow metadata + component list; optionally the full descriptor. |
 | `get_flow_status` | read | Runtime status of a flow. |
-| `get_flow_logs` | read | Execution logs, newest first; filter one run (`correlation_id`) or errors only; each record has a `logId`. |
-| `list_flow_runs` | read | Recent runs of a flow with start and end time, record and error counts, components passed. |
-| `get_log` | read | One log record in full. |
-| `get_usage` | read | Messages processed, running flows, active connectors, apps used; or one flow's message totals. |
-| `list_unprocessed_messages` | read | Messages parked by the default error handling (dead-letter queue). |
-| `get_unprocessed_message` | read | One parked message in full: the error and the input that failed. |
-| `retry_unprocessed_message` | write | Replay a parked message once the flow is fixed. |
-| `delete_unprocessed_message` | destructive | Discard a parked message. |
 | `start_flow` | write | Start a flow. |
 | `stop_flow` | write | Stop a flow. |
 | `delete_flow` | destructive | Permanently delete a flow. |
+| `clone_flow` | write | Copy a flow, optionally carrying its accounts over. |
 | `trigger_component` | write | Send a POST/PUT/PATCH/DELETE webhook request to a trigger component of a running flow. |
 | `read_component_trigger` | read | Send a GET request to a trigger component that listens on GET. |
 | `send_app_event` | write | Send a named App Event to the user's flows. |
+| `get_trigger_url` | read | Public webhook URL of a trigger component — the building block for chaining flows. |
+| `list_flow_versions` | read | Saved snapshots of a flow. |
+| `create_flow_version` | write | Snapshot the current state before a risky edit. |
+| `restore_flow_version` | destructive | Roll the flow back to a snapshot. |
 
-### Flow authoring tools (`TOOLS=api`)
+### Authoring (`TOOLS=authoring`)
+
+Build and change flows.
 
 | Tool | Kind | Description |
 |---|---|---|
 | `get_flow_authoring_guide` | read | The complete guide to writing flow descriptor JSON (also exposed as the MCP resource `appmixer://guides/flow-authoring`). |
 | `list_apps` | read | Apps/connectors available on the tenant. |
 | `get_components` | read | Component summaries per app, or the full manifest of one component (ports, input fields, output variables). |
-| `list_accounts` | read | Third-party accounts connected by the user. |
 | `create_flow` | write | Create a flow from a descriptor; validates automatically. |
 | `update_flow` | write | Replace a flow's descriptor/name; re-validates. |
 | `validate_flow` | read | Server-side validation with per-component errors. |
 | `get_flow_variables` | read | Exact `$.<componentId>.<port>.<field>` variable paths (with leaf fields) available to each component. |
 | `test_flow` | write | Dry-run one component + its downstream graph with sample input, without starting the flow. |
 | `get_component_options` | read | Resolve dynamic inspector/output-port options (channel pickers, sheet lists, generated variables) at runtime. |
-| `get_trigger_url` | read | Public webhook URL of a trigger component — the building block for chaining flows. |
-| `get_flow_accounts` | read | Which components need a connected account and what is assigned. |
-| `assign_account` | write | Bind a connected account to a component. |
+| `list_modifiers` | read | The `g_*` modifier catalogue of this tenant, filterable. |
 
-### Tenant and accounts (`TOOLS=api`)
+### Accounts (`TOOLS=accounts`)
+
+Connect and manage the third-party accounts flows use.
 
 | Tool | Kind | Description |
 |---|---|---|
-| `get_tenant_info` | read | The tenant's appmixer-core version, tenant ID and Studio URL, and whether that core is supported (6.5 and newer). |
+| `list_accounts` | read | Third-party accounts connected by the user. |
+| `get_flow_accounts` | read | Which components need a connected account and what is assigned. |
+| `assign_account` | write | Bind a connected account to a component. |
 | `connect_account` | write | Connect a third-party account. The user finishes on the service's sign-in page or a short form for API keys, so keys and passwords never go through the chat. Clients with MCP URL elicitation (Claude Code) show the link themselves and the tool returns the finished connection; elsewhere it returns the link and a ticket. |
 | `get_account_connection` | read | Wait for a connection started by `connect_account`; returns the new account and the component it was assigned to. |
 | `test_account` | read | Whether the service still accepts a connected account's credentials. |
@@ -156,7 +177,9 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `rename_account` | write | Change an account's display name in Appmixer. |
 | `delete_account` | destructive | Disconnect an account; it is unassigned from every component. Returns the flows that used it. |
 
-### Data, versions and modifiers (`TOOLS=api`)
+### Data (`TOOLS=data`)
+
+Data stores and files that flows read and write.
 
 | Tool | Kind | Description |
 |---|---|---|
@@ -168,11 +191,21 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `list_files` / `read_file` | read | Files in the user's file storage; text and images come back as content. |
 | `upload_file` | write | Upload a file (text or base64, up to 5 MB) for flows to read. |
 | `delete_file` | destructive | Delete a file. |
-| `list_flow_versions` | read | Saved snapshots of a flow. |
-| `create_flow_version` | write | Snapshot the current state before a risky edit. |
-| `restore_flow_version` | destructive | Roll the flow back to a snapshot. |
-| `clone_flow` | write | Copy a flow, optionally carrying its accounts over. |
-| `list_modifiers` | read | The `g_*` modifier catalogue of this tenant, filterable. |
+
+### Insights (`TOOLS=insights`)
+
+Find out what a flow did and why it failed.
+
+| Tool | Kind | Description |
+|---|---|---|
+| `get_flow_logs` | read | Execution logs, newest first; filter one run (`correlation_id`) or errors only; each record has a `logId`. |
+| `list_flow_runs` | read | Recent runs of a flow with start and end time, record and error counts, components passed. |
+| `get_log` | read | One log record in full. |
+| `get_usage` | read | Messages processed, running flows, active connectors, apps used; or one flow's message totals. |
+| `list_unprocessed_messages` | read | Messages parked by the default error handling (dead-letter queue). |
+| `get_unprocessed_message` | read | One parked message in full: the error and the input that failed. |
+| `retry_unprocessed_message` | write | Replay a parked message once the flow is fixed. |
+| `delete_unprocessed_message` | destructive | Discard a parked message. |
 
 The intended authoring loop: read the guide → discover components → `create_flow`
 → fix `validate_flow` errors via `update_flow` → check paths with
