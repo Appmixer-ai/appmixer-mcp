@@ -141,12 +141,25 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `get_flow_accounts` | read | Which components need a connected account and what is assigned. |
 | `assign_account` | write | Bind a connected account to a component. |
 
+### Tenant and accounts (`TOOLS=api`)
+
+| Tool | Kind | Description |
+|---|---|---|
+| `get_tenant_info` | read | The tenant's appmixer-core version, tenant ID and Studio URL, and whether that core is supported (6.5 and newer). |
+| `connect_account` | write | Connect a third-party account. The user finishes on the service's sign-in page or a short form for API keys, so keys and passwords never go through the chat. Clients with MCP URL elicitation (Claude Code) show the link themselves and the tool returns the finished connection; elsewhere it returns the link and a ticket. |
+| `get_account_connection` | read | Wait for a connection started by `connect_account`; returns the new account and the component it was assigned to. |
+| `test_account` | read | Whether the service still accepts a connected account's credentials. |
+| `get_account_flows` | read | Flows that use an account. |
+| `rename_account` | write | Change an account's display name in Appmixer. |
+| `delete_account` | destructive | Disconnect an account; it is unassigned from every component. Returns the flows that used it. |
+
 ### Data, versions and modifiers (`TOOLS=api`)
 
 | Tool | Kind | Description |
 |---|---|---|
 | `list_stores` / `create_store` | read / write | Data stores the flows read and write. |
-| `get_store_records` | read | Records of a store, with the total count. |
+| `rename_store` / `delete_store` | write / destructive | Rename a store, or delete it with all its records. |
+| `get_store_records` | read | Records of a store, with the total count; `search` finds text in keys (and in values that are plain text). |
 | `set_store_record` | write | Create or overwrite one record (the value is stored verbatim). |
 | `delete_store_record` | destructive | Delete one record. |
 | `list_flow_versions` | read | Saved snapshots of a flow. |

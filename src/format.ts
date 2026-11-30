@@ -18,9 +18,11 @@ export function errorResult(err: unknown): CallToolResult {
     return { isError: true, content: [{ type: 'text', text: describeError(err) }] };
 }
 
-/** Extra argument the SDK passes to a tool handler; only the signal concerns us. */
-interface HandlerExtra {
+/** Extra argument the SDK passes to a tool handler: the cancellation signal and the call's ID. */
+export interface HandlerExtra {
     signal?: AbortSignal;
+    /** Lets a server-to-client request (elicitation) travel on this call's stream over HTTP. */
+    requestId?: string | number;
 }
 
 /**
@@ -29,11 +31,11 @@ interface HandlerExtra {
  * `cancellation.ts`) without every handler having to pass it along.
  */
 export function safeHandler<A>(
-    handler: (args: A) => Promise<CallToolResult>
+    handler: (args: A, extra: HandlerExtra) => Promise<CallToolResult>
 ): (args: A, extra?: HandlerExtra) => Promise<CallToolResult> {
     return async (args: A, extra?: HandlerExtra) => {
         try {
-            return await withCallSignal(extra?.signal, () => handler(args));
+            return await withCallSignal(extra?.signal, () => handler(args, extra ?? {}));
         } catch (err) {
             if (extra?.signal?.aborted) {
                 return errorResult(new Error('The call was cancelled by the client.'));

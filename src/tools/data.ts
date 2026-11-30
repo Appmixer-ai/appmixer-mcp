@@ -32,20 +32,51 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
         return textResult(await client.createStore(name));
     }));
 
+    server.registerTool('rename_store', {
+        title: 'Rename Data Store',
+        description: 'Rename a data store. Its ID does not change, so flows that use it keep working.',
+        inputSchema: {
+            store_id: z.string().min(1).describe('The ID of the store (see list_stores).'),
+            name: z.string().min(1).describe('The new name.')
+        },
+        annotations: { destructiveHint: false, idempotentHint: true }
+    }, safeHandler(async ({ store_id, name }) => {
+        await client.renameStore(store_id, name);
+        return textResult(`Store ${store_id} renamed to "${name}".`);
+    }));
+
+    server.registerTool('delete_store', {
+        title: 'Delete Data Store',
+        description: 'Delete a data store with all its records. This cannot be undone, and flows ' +
+            'that read or write the store will fail. Confirm with the user first, telling them how ' +
+            'many records it holds (get_store_records returns `total`).',
+        inputSchema: {
+            store_id: z.string().min(1).describe('The ID of the store (see list_stores).')
+        },
+        annotations: { destructiveHint: true }
+    }, safeHandler(async ({ store_id }) => {
+        await client.deleteStore(store_id);
+        return textResult(`Store ${store_id} deleted with all its records.`);
+    }));
+
     server.registerTool('get_store_records', {
         title: 'Get Data Store Records',
         description: 'Read records of a data store: their keys, values and timestamps. Use it to ' +
-            'see what a flow has stored, or to check the data a flow is about to read.',
+            'see what a flow has stored, or to check the data a flow is about to read. `search` ' +
+            'finds records by text in the key, or in the value when the value is plain text.',
         inputSchema: {
             store_id: z.string().min(1).describe('The ID of the store (see list_stores).'),
+            search: z.string().min(1).optional().describe('Plain text to look for. Matches keys ' +
+                '(case-sensitive) and text values (case-insensitive); values that are objects are ' +
+                'not searched. `total` then counts the matches.'),
             limit: z.number().int().min(1).max(100).default(20),
             offset: z.number().int().min(0).default(0)
         },
         annotations: { readOnlyHint: true }
-    }, safeHandler(async ({ store_id, limit, offset }) => {
+    }, safeHandler(async ({ store_id, search, limit, offset }) => {
         const [records, total] = await Promise.all([
-            client.getStoreRecords(store_id, { limit, offset }),
-            client.getStoreRecordCount(store_id).catch(() => ({ count: undefined }))
+            client.getStoreRecords(store_id, { limit, offset, search }),
+            client.getStoreRecordCount(store_id, search).catch(() => ({ count: undefined }))
         ]);
         const rows = records.map(record => ({
             key: record.key,
