@@ -31,16 +31,16 @@ Legend: ✅ covered · 🟡 partly · ❌ missing.
 |---|---|---|---|
 | Flows: CRUD, start/stop, clone, validate, test | `/flows…` | ✅ | — |
 | Flow versions | `/flows/{id}/versions…` | 🟡 list, create, restore | get, rename, delete, clone a version |
-| Flow runs and status | `/flows/{id}/runs`, `/coordinator/status` | 🟡 `get_flow_status` | list runs and one run's detail (what Insights shows per run) |
-| Logs | `/logs` | ✅ `get_flow_logs` | log detail `/logs/{index}/{id}`; logs across flows, not only per flow |
+| Flow runs and status | `/logs` grouped by `correlationId`, `/coordinator/status` | ✅ `list_flow_runs`, `get_flow_status` | core has no runs endpoint; `list_flow_runs` groups the latest log records by `correlationId`, so older runs can be missing |
+| Logs | `/logs`, `/logs/{index}/{id}` | ✅ `get_flow_logs` (newest first, per run, errors only, paging), `get_log` | logs across flows, not only per flow |
 | Unprocessed messages | `/unprocessed-messages…` | ✅ | — |
 | Components and apps catalogue | `/apps`, `/components`, `/categories` | ✅ | — |
 | Accounts (connections) | `/accounts…`, `/auth…` | ✅ list, connect (`connect_account`), test, rename, delete, flows using an account, assign | share/unshare belongs to Integrations; injecting credentials through the API is left out on purpose (secrets would pass through the chat) |
 | Data stores | `/stores`, `/store…` | ✅ list, create, rename, delete; records get/search/set/delete | export (a file download, waits for files support); bulk record delete |
-| Files | `/files…` | ❌ | list, upload, download, delete — flows read and write them |
+| Files | `/files…` | ✅ list, read, upload, delete | upload is one chunk up to 5 MB; bulk delete |
 | Webhook URLs, URL aliases | `/triggers/{id}/url`, `/url-aliases…` | 🟡 trigger URL | aliases (stable public webhook URLs) |
 | Integrations (templates and instances) | `/integrations…`, flows of type integration | ❌ | publish a template change to instances; remove instances |
-| Insights charts and telemetry | `/charts…`, `/telemetry…` | ❌ | read telemetry; charts are UI-only and can wait |
+| Insights charts and telemetry | `/charts…`, `/telemetry…` | 🟡 `get_usage` | charts are UI-only and can wait |
 | Modifiers | `/modifiers`, `/modifiers/transform` | 🟡 list | try a modifier expression (`/modifiers/transform`) |
 | Custom OAuth app per user | `/user-service-config…` | ❌ | needed when a user brings their own OAuth client |
 | Knowledge bases | `/knowledgebases…` | ❌ | CRUD, ingest, retrieve |

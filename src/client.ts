@@ -9,8 +9,17 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 interface RequestOptions {
     method?: string;
     body?: unknown;
+    /** Sent as is instead of JSON (multipart uploads); fetch sets the Content-Type. */
+    rawBody?: BodyInit;
+    headers?: Record<string, string>;
     query?: Record<string, string | number | undefined>;
     timeoutMs?: number;
+}
+
+/** A downloaded file's bytes and the content type the tenant sent with them. */
+export interface Download {
+    data: Buffer;
+    contentType?: string;
 }
 
 export interface GatewayToolFunction {
@@ -178,11 +187,26 @@ export class AppmixerClient {
      * tenant base URL or an absolute URL (gateway webhooks).
      */
     async request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
-        return this.requestInternal<T>(path, options, true);
+        const response = await this.send(path, options, true);
+        const text = await response.text();
+        try {
+            return JSON.parse(text) as T;
+        } catch {
+            return text as T;
+        }
     }
 
-    private async requestInternal<T>(path: string, options: RequestOptions, allowRetry: boolean): Promise<T> {
-        const { method = 'GET', body, query, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+    /** Like `request`, but returns the raw bytes (file downloads). */
+    async download(path: string, options: RequestOptions = {}): Promise<Download> {
+        const response = await this.send(path, options, true);
+        return {
+            data: Buffer.from(await response.arrayBuffer()),
+            contentType: response.headers.get('content-type') ?? undefined
+        };
+    }
+
+    private async send(path: string, options: RequestOptions, allowRetry: boolean): Promise<Response> {
+        const { method = 'GET', body, rawBody, headers, query, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
 
         const url = new URL(/^https?:\/\//.test(path) ? path : `${this.config.baseUrl}${path}`);
         for (const [key, value] of Object.entries(query || {})) {
@@ -194,10 +218,13 @@ export class AppmixerClient {
             method,
             headers: {
                 'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
+                ...(rawBody === undefined ? { 'Content-Type': 'application/json' } : {}),
+                ...headers
             }
         };
-        if (body !== undefined) {
+        if (rawBody !== undefined) {
+            init.body = rawBody;
+        } else if (body !== undefined) {
             init.body = JSON.stringify(body);
         }
 
@@ -205,7 +232,7 @@ export class AppmixerClient {
 
         if (response.status === 401 && allowRetry && this.canReauthenticate()) {
             this.token = undefined;
-            return this.requestInternal<T>(path, options, false);
+            return this.send(path, options, false);
         }
         if (!response.ok) {
             const errorBody = await safeJson(response);
@@ -213,13 +240,7 @@ export class AppmixerClient {
                 `${response.status} ${response.statusText}`,
                 response.status, method, url.toString(), errorBody);
         }
-
-        const text = await response.text();
-        try {
-            return JSON.parse(text) as T;
-        } catch {
-            return text as T;
-        }
+        return response;
     }
 
     /**
@@ -434,10 +455,80 @@ export class AppmixerClient {
             `/unprocessed-messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' });
     }
 
-    getLogs(flowId: string, options: { query?: string; size?: number } = {}) {
-        return this.request<{ hits?: Record<string, unknown>[] }>('/logs', {
-            query: { flowId, query: options.query, size: options.size }
+    /** Log records of a flow; `sort` defaults to core's oldest-first. */
+    getLogs(flowId: string, options: {
+        query?: string; size?: number; from?: number; sort?: string; includes?: string[];
+    } = {}) {
+        return this.request<{ hits?: Record<string, unknown>[]; nextFrom?: number }>('/logs', {
+            query: {
+                flowId,
+                query: options.query,
+                size: options.size,
+                from: options.from,
+                sort: options.sort,
+                includes: options.includes?.join(',')
+            }
         });
+    }
+
+    /** One whole log record; `index` and `id` come from a search hit's `_index` and `_id`. */
+    getLog(index: string, id: string) {
+        return this.request<{ _source?: Record<string, unknown> }>(
+            `/logs/${encodeURIComponent(index)}/${encodeURIComponent(id)}`);
+    }
+
+    /** The user's message counts, running flows and used apps; dates are YYYY-MM-DD. */
+    getTelemetry(options: { from?: string; to?: string } = {}) {
+        return this.request<Record<string, unknown>>('/telemetry', { query: options });
+    }
+
+    getFlowTelemetry(flowId: string) {
+        return this.request<{ totalCount?: number; totalSize?: number }>(
+            `/telemetry/flows/${encodeURIComponent(flowId)}`);
+    }
+
+    /**
+     * Files of a user. `userId` narrows the listing to that user: for an admin
+     * token core otherwise returns every user's files.
+     */
+    listFiles(options: { userId?: string; limit?: number; offset?: number } = {}) {
+        const filter = options.userId ? `userId:${options.userId}` : undefined;
+        return Promise.all([
+            this.request<Record<string, unknown>[]>('/files', {
+                query: { filter, limit: options.limit, offset: options.offset, sort: 'uploadDate:-1' }
+            }),
+            this.request<{ count?: number }>('/files/count', { query: { filter } })
+                .catch(() => ({ count: undefined }))
+        ]).then(([files, total]) => ({ files, total: total.count }));
+    }
+
+    getFileMetadata(fileId: string) {
+        return this.request<Record<string, unknown>>(`/files/metadata/${encodeURIComponent(fileId)}`);
+    }
+
+    downloadFile(fileId: string) {
+        return this.download(`/files/${encodeURIComponent(fileId)}`, { timeoutMs: 120_000 });
+    }
+
+    /** Upload in one chunk, the way core's own tests do. The file is kept (archived) by default. */
+    uploadFile(filename: string, data: Buffer, contentType = 'application/octet-stream') {
+        const form = new FormData();
+        form.append('file', new Blob([new Uint8Array(data)], { type: contentType }), filename);
+        return this.request<Record<string, unknown>>('/files', {
+            method: 'POST',
+            rawBody: form,
+            headers: {
+                'uploader-file-name': filename,
+                'uploader-chunk-size': String(data.length),
+                'uploader-chunk-number': '0',
+                'uploader-chunks-total': '1'
+            },
+            timeoutMs: 120_000
+        });
+    }
+
+    deleteFile(fileId: string) {
+        return this.request(`/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
     }
 
     getApps() {
