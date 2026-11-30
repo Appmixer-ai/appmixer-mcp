@@ -18,6 +18,8 @@ The API splits cleanly by the `admin` scope: 70 routes require it, and they are 
 Backoffice does. Everything else is Studio. That suggests two toolsets rather than one:
 
 - **`TOOLS=api`** (exists): what a tenant user does in Studio, acting as that user.
+  Since 2026-11-30 an alias for the toolsets `flows`, `authoring`, `accounts`, `data` and
+  `insights`, which can also be enabled one by one.
 - **`TOOLS=admin`** (new): what an administrator does in the Backoffice. Off by default,
   because every tool there can affect all users, and because loading it costs tokens that a
   regular user should not pay (see the Cyclr token study in the research doc: tool

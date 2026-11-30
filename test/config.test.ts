@@ -28,14 +28,23 @@ describe('loadConfig', () => {
         expect(config.baseUrl).toBe(BASE.APPMIXER_BASE_URL);
     });
 
-    it('defaults TOOLS to api,mcpgateway', () => {
+    it('defaults TOOLS to api,mcpgateway, i.e. every toolset', () => {
         const config = loadConfig(BASE);
-        expect(config.tools).toEqual(new Set(['api', 'mcpgateway']));
+        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights', 'mcpgateway']));
     });
 
-    it('parses a custom TOOLS list', () => {
+    it('expands the api alias, case-insensitively', () => {
         const config = loadConfig({ ...BASE, TOOLS: 'API' });
-        expect(config.tools).toEqual(new Set(['api']));
+        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights']));
+    });
+
+    it('takes single toolsets', () => {
+        const config = loadConfig({ ...BASE, TOOLS: 'flows, insights' });
+        expect(config.tools).toEqual(new Set(['flows', 'insights']));
+    });
+
+    it('rejects an unknown toolset instead of silently registering nothing', () => {
+        expect(() => loadConfig({ ...BASE, TOOLS: 'flows,flow' })).toThrow(/Unknown TOOLS value\(s\): flow/);
     });
 
     it('keeps the reported version in step with package.json', async () => {
@@ -58,7 +67,7 @@ describe('loadConfig', () => {
         });
         expect(config.accessToken).toBeUndefined();
         expect(config.username).toBe('user@example.com');
-        expect(config.tools).toEqual(new Set(['api', 'mcpgateway']));
+        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights', 'mcpgateway']));
     });
 
     it('still requires real credentials when every value is a placeholder', () => {
