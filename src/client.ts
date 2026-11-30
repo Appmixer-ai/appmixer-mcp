@@ -27,6 +27,14 @@ export interface AclRule {
     attributes?: string[];
 }
 
+export interface UrlAlias {
+    aliasId: string;
+    alias: string;
+    flowId?: string;
+    componentId?: string;
+    [key: string]: unknown;
+}
+
 /** Status of an integration background task (core's BackgroundTask). */
 export interface IntegrationTask {
     status?: 'in_progress' | 'completed' | 'failed' | 'cancelled';
@@ -34,6 +42,11 @@ export interface IntegrationTask {
     stepsTotal?: number;
     err?: string;
     data?: unknown;
+}
+
+export interface SwitchedContext {
+    token: string;
+    user: { id: string; contextType: 'personal' | 'group'; groupId?: string; groupName?: string };
 }
 
 export interface Download {
@@ -122,6 +135,8 @@ export class AppmixerClient {
     private refreshPromise?: Promise<string>;
     private componentNames = new Map<string, Set<string>>();
     private tenantInfo?: Promise<TenantInfo>;
+    /** The user group this client acts in (switch_context); undefined is the personal context. */
+    private groupId?: string;
 
     constructor(private readonly config: Pick<Config, 'baseUrl' | 'accessToken' | 'username' | 'password'>) {
         this.token = config.accessToken;
@@ -181,7 +196,48 @@ export class AppmixerClient {
         }
         const data = await response.json() as { token: string };
         this.token = data.token;
+        // A login always yields a personal token; go back to the group the session switched to.
+        if (this.groupId) {
+            this.token = (await this.postSwitchContext(this.token, this.groupId)).token;
+        }
         return this.token;
+    }
+
+    private async postSwitchContext(token: string, groupId: string | null): Promise<SwitchedContext> {
+        const url = `${this.config.baseUrl}/auth/switch-context`;
+        const response = await this.fetchWithTimeout(url, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ groupId })
+        }, DEFAULT_TIMEOUT_MS);
+        if (!response.ok) {
+            throw new ApiError(`${response.status} ${response.statusText}`,
+                response.status, 'POST', url, await safeJson(response));
+        }
+        return await response.json() as SwitchedContext;
+    }
+
+    /** Identifies whose data the client sees, for caches that depend on the user. */
+    get contextKey(): string {
+        return this.groupId ?? 'personal';
+    }
+
+    /**
+     * Act as a user group's shared user (`groupId`) or as oneself again
+     * (`null`): later calls see and create that context's flows, accounts and
+     * data. The new token replaces the current one for this client only.
+     */
+    async switchContext(groupId: string | null): Promise<SwitchedContext> {
+        const switched = await this.postSwitchContext(await this.ensureToken(), groupId);
+        this.token = switched.token;
+        this.groupId = groupId ?? undefined;
+        return switched;
+    }
+
+    /** User groups the authenticated user can switch to. */
+    getAvailableContexts() {
+        return this.request<{ id: string; name: string; groupUserId: string; isDefault?: boolean }[]>(
+            '/auth/available-contexts');
     }
 
     private async fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
@@ -390,6 +446,76 @@ export class AppmixerClient {
             { method: 'POST' });
     }
 
+    /** One version including its flow descriptor. */
+    getFlowVersion(flowId: string, versionId: string) {
+        return this.request<Record<string, unknown>>(
+            `/flows/${encodeURIComponent(flowId)}/versions/${encodeURIComponent(versionId)}`);
+    }
+
+    labelFlowVersion(flowId: string, versionId: string, label: string) {
+        return this.request<Record<string, unknown>>(
+            `/flows/${encodeURIComponent(flowId)}/versions/${encodeURIComponent(versionId)}`,
+            { method: 'PUT', body: { label } });
+    }
+
+    deleteFlowVersion(flowId: string, versionId: string) {
+        return this.request<Record<string, unknown>>(
+            `/flows/${encodeURIComponent(flowId)}/versions/${encodeURIComponent(versionId)}`,
+            { method: 'DELETE' });
+    }
+
+    /** A new flow made from a version; takes the same options as cloneFlow. */
+    cloneFlowVersion(flowId: string, versionId: string, body: Record<string, unknown>) {
+        return this.request<{ cloneId?: string }>(
+            `/flows/${encodeURIComponent(flowId)}/versions/${encodeURIComponent(versionId)}/clone`,
+            { method: 'POST', body });
+    }
+
+    // ---- URL aliases: stable public webhook URLs that can be pointed at another trigger ----
+
+    listUrlAliases() {
+        return this.request<UrlAlias[]>('/url-aliases');
+    }
+
+    createUrlAlias(body: { alias: string; flowId: string; componentId: string }) {
+        return this.request<UrlAlias>('/url-aliases', { method: 'POST', body });
+    }
+
+    updateUrlAlias(aliasId: string, body: { alias?: string; flowId?: string; componentId?: string }) {
+        return this.request<UrlAlias>(`/url-aliases/${encodeURIComponent(aliasId)}`, { method: 'PUT', body });
+    }
+
+    deleteUrlAlias(aliasId: string) {
+        return this.request(`/url-aliases/${encodeURIComponent(aliasId)}`, { method: 'DELETE' });
+    }
+
+    /** The public URL a URL alias answers on; it needs no token. */
+    urlAliasUrl(alias: UrlAlias): string {
+        return `${this.config.baseUrl}/invoke/webhook/${alias.aliasId}/${alias.alias}`;
+    }
+
+    // ---- Limits that apply to the user ----
+
+    getStorageQuota() {
+        return this.request<Record<string, unknown>>('/quota/storage');
+    }
+
+    getFlowLimits() {
+        return this.request<Record<string, unknown>>('/quota/flows');
+    }
+
+    // ---- The user's own OAuth apps (custom client ID and secret for a connector) ----
+
+    /** Core leaves the client secret out. */
+    listUserServiceConfigs() {
+        return this.request<Record<string, unknown>[]>('/user-service-config');
+    }
+
+    deleteUserServiceConfig(serviceId: string, configName: string) {
+        return this.request(`/user-service-config/${encodeURIComponent(serviceId)}/${encodeURIComponent(configName)}`,
+            { method: 'DELETE' });
+    }
+
     listStores() {
         return this.request<{ storeId: string; name: string }[]>('/stores');
     }
@@ -439,6 +565,23 @@ export class AppmixerClient {
     deleteStoreRecord(storeId: string, key: string) {
         return this.request(
             `/store/${encodeURIComponent(storeId)}/${encodeURIComponent(key)}`, { method: 'DELETE' });
+    }
+
+    /** All records of a store as a JSON or CSV file. */
+    exportStore(storeId: string, format: 'json' | 'csv') {
+        return this.download(`/store/download/${encodeURIComponent(storeId)}`, { query: { format } });
+    }
+
+    /**
+     * Evaluate a field template with its modifiers against sample data, as
+     * Studio's modifier editor does when testing. Reads the flow for context.
+     */
+    transformModifiers(body: {
+        template: string; modifiers: Record<string, unknown>; data: Record<string, unknown>;
+        context: { flowId: string; componentId?: string };
+    }) {
+        return this.request<{ result?: unknown; errors?: Record<string, unknown> }>(
+            '/modifiers/transform', { method: 'POST', body });
     }
 
     getModifiers() {
@@ -581,10 +724,11 @@ export class AppmixerClient {
      * components it matches. `componentId` makes core assign the new account
      * to that component when the connection completes.
      */
-    getAuthUrl(authType: string, ticket: string, options: { componentId?: string; flowId?: string } = {}) {
+    getAuthUrl(authType: string, ticket: string,
+        options: { componentId?: string; flowId?: string; configName?: string } = {}) {
         return this.request<AuthUrlResult>(
             `/auth/${encodeURIComponent(authType)}/auth-url/${encodeURIComponent(ticket)}`,
-            { query: { componentId: options.componentId, flowId: options.flowId } });
+            { query: { componentId: options.componentId, flowId: options.flowId, configName: options.configName } });
     }
 
     getAuthStatus(ticket: string) {

@@ -68,6 +68,9 @@ const flow = {
 };
 
 let flowId;
+let versionId;
+let cloneId;
+let aliasId;
 try {
     const created = await call('create_flow', { name: `mcp-e2e-authoring-${Date.now()}`, flow });
     flowId = JSON.parse(created).flowId;
@@ -112,8 +115,46 @@ try {
     const tenantUsage = JSON.parse(await call('get_usage'));
     if (!tenantUsage.runningFlows) throw new Error(`get_usage: ${JSON.stringify(tenantUsage)}`);
 
+    // try_modifier: the field's own template and modifiers against a sample.
+    const tried = JSON.parse(await call('try_modifier', {
+        flow_id: flowId,
+        component_id: action,
+        template: `{{{${modifier}}}}`,
+        modifiers: { [modifier]: { variable: `$.${trigger}.out.data.msg`, functions: [] } },
+        sample: { [`$.${trigger}.out.data.msg`]: 'sampled' }
+    }));
+    if (tried.result !== 'sampled' || tried.errors) throw new Error(`try_modifier: ${JSON.stringify(tried)}`);
+
+    // Versions: snapshot -> compare -> label -> clone from it -> delete.
+    const snapshot = JSON.parse(await call('create_flow_version', { id: flowId, label: 'e2e' }));
+    versionId = snapshot.versionId;
+    const version = JSON.parse(await call('get_flow_version', { id: flowId, version_id: versionId }));
+    if (!version.changesSinceVersion?.identical) throw new Error(`get_flow_version: ${JSON.stringify(version)}`);
+    await call('label_flow_version', { id: flowId, version_id: versionId, label: 'e2e relabelled' });
+    const clone = JSON.parse(await call('clone_flow', { id: flowId, version_id: versionId, prefix: 'e2e ' }));
+    cloneId = clone.flowId;
+    if (!cloneId) throw new Error(`clone_flow from a version: ${JSON.stringify(clone)}`);
+    await call('delete_flow', { id: cloneId });
+    cloneId = undefined;
+    await call('delete_flow_version', { id: flowId, version_id: versionId });
+    versionId = undefined;
+
+    // URL alias: create -> listed -> delete.
+    const alias = JSON.parse(await call('set_url_alias', {
+        flow_id: flowId, component_id: trigger, alias: `mcp-e2e-${Date.now()}`
+    }));
+    aliasId = alias.aliasId;
+    if (!alias.url?.includes('/invoke/webhook/')) throw new Error(`set_url_alias: ${JSON.stringify(alias)}`);
+    const { aliases } = JSON.parse(await call('list_url_aliases'));
+    if (!aliases.some(row => row.aliasId === aliasId)) throw new Error('set_url_alias: alias not listed');
+    await call('delete_url_alias', { alias_id: aliasId });
+    aliasId = undefined;
+
     console.log('E2E AUTHORING OK');
 } finally {
+    if (aliasId) await call('delete_url_alias', { alias_id: aliasId }, { allowError: true });
+    if (cloneId) await call('delete_flow', { id: cloneId }, { allowError: true });
+    if (flowId && versionId) await call('delete_flow_version', { id: flowId, version_id: versionId }, { allowError: true });
     if (flowId) {
         await call('stop_flow', { id: flowId }, { allowError: true });
         await call('delete_flow', { id: flowId }, { allowError: true });

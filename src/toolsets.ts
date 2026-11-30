@@ -34,6 +34,8 @@ export const DEFAULT_TOOLS = 'api,mcpgateway';
  */
 export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     get_tenant_info: 'core',
+    get_context: 'core',
+    switch_context: 'core',
 
     list_flows: 'flows',
     get_flow: 'flows',
@@ -49,6 +51,12 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     list_flow_versions: 'flows',
     create_flow_version: 'flows',
     restore_flow_version: 'flows',
+    get_flow_version: 'flows',
+    label_flow_version: 'flows',
+    delete_flow_version: 'flows',
+    list_url_aliases: 'flows',
+    set_url_alias: 'flows',
+    delete_url_alias: 'flows',
 
     get_flow_authoring_guide: 'authoring',
     list_apps: 'authoring',
@@ -60,6 +68,7 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     test_flow: 'authoring',
     get_component_options: 'authoring',
     list_modifiers: 'authoring',
+    try_modifier: 'authoring',
 
     list_accounts: 'accounts',
     get_flow_accounts: 'accounts',
@@ -70,6 +79,8 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     get_account_flows: 'accounts',
     rename_account: 'accounts',
     delete_account: 'accounts',
+    list_oauth_apps: 'accounts',
+    delete_oauth_app: 'accounts',
 
     list_stores: 'data',
     create_store: 'data',
@@ -78,6 +89,7 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     get_store_records: 'data',
     set_store_record: 'data',
     delete_store_record: 'data',
+    export_store: 'data',
     list_files: 'data',
     read_file: 'data',
     upload_file: 'data',
@@ -87,6 +99,7 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     list_flow_runs: 'insights',
     get_log: 'insights',
     get_usage: 'insights',
+    get_limits: 'insights',
     list_unprocessed_messages: 'insights',
     get_unprocessed_message: 'insights',
     retry_unprocessed_message: 'insights',

@@ -8,6 +8,7 @@ import { ApiError } from '../errors.js';
 import { safeHandler, textResult, type HandlerExtra } from '../format.js';
 import { MIN_CORE_VERSION, compatibilityWarning, supportsCore } from '../tenant.js';
 import { VERSION } from '../version.js';
+import { maskConfig, serviceId } from './admin.js';
 
 const POLL_INTERVAL_MS = 2_000;
 const MAX_WAIT_SECONDS = 60;
@@ -236,12 +237,15 @@ export function registerAccountTools(server: McpServer, client: AppmixerClient):
                 'of that app.'),
             component_id: z.string().min(1).optional().describe('ID of a component in a flow; the ' +
                 'new account is assigned to it when the connection completes.'),
-            flow_id: z.string().min(1).optional().describe('ID of the flow the component is in.')
+            flow_id: z.string().min(1).optional().describe('ID of the flow the component is in.'),
+            oauth_app: z.string().min(1).optional().describe('Name of the user\'s own OAuth app to ' +
+                'sign in with instead of the tenant\'s (see list_oauth_apps).')
         },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
-    }, safeHandler(async ({ type, component_id, flow_id }, extra) => {
+    }, safeHandler(async ({ type, component_id, flow_id, oauth_app }, extra) => {
         const { ticket } = await client.createAuthTicket();
-        const result = await client.getAuthUrl(type, ticket, { componentId: component_id, flowId: flow_id });
+        const result = await client.getAuthUrl(type, ticket,
+            { componentId: component_id, flowId: flow_id, configName: oauth_app });
         const target = connectionTarget(client.baseUrl, result);
         const where = target.kind === 'oauth'
             ? 'the service\'s sign-in page'
@@ -282,6 +286,40 @@ export function registerAccountTools(server: McpServer, client: AppmixerClient):
                 'connect_account again, and end your turn; call this tool again when they say they are done.';
         }
         return textResult(described);
+    }));
+
+    server.registerTool('list_oauth_apps', {
+        title: 'List Own OAuth Apps',
+        description: 'List the user\'s own OAuth apps: a client ID and secret of their own for a ' +
+            'connector, used instead of the tenant\'s when connect_account gets oauth_app. Secrets ' +
+            'are never shown. Adding one needs the secret, so it is done in Studio.',
+        inputSchema: {},
+        annotations: { readOnlyHint: true }
+    }, safeHandler(async () => {
+        const apps = await client.listUserServiceConfigs();
+        return textResult({
+            count: apps.length,
+            apps: apps.map(app => ({
+                service: app.serviceId,
+                oauthApp: app.configName,
+                settings: maskConfig(Object.fromEntries(Object.entries(app)
+                    .filter(([key]) => !['serviceId', 'configName', 'userId'].includes(key))))
+            }))
+        });
+    }));
+
+    server.registerTool('delete_oauth_app', {
+        title: 'Delete Own OAuth App',
+        description: 'Delete one of the user\'s own OAuth apps. Accounts connected through it may ' +
+            'stop refreshing their tokens. Confirm with the user first.',
+        inputSchema: {
+            service: z.string().min(1).describe('Connector ID, e.g. "appmixer:slack" (see list_oauth_apps).'),
+            oauth_app: z.string().min(1).describe('The app\'s name (see list_oauth_apps).')
+        },
+        annotations: { destructiveHint: true }
+    }, safeHandler(async ({ service, oauth_app }) => {
+        await client.deleteUserServiceConfig(serviceId(service), oauth_app);
+        return textResult(`OAuth app ${oauth_app} of ${serviceId(service)} deleted.`);
     }));
 }
 

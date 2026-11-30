@@ -56,18 +56,24 @@ export function describeFile(file: Record<string, unknown>) {
  */
 export function registerFileTools(server: McpServer, client: AppmixerClient): void {
 
-    let ownUserId: Promise<string | undefined> | undefined;
+    // Per context: after switch_context the files are the group user's.
+    const ownUserIds = new Map<string, Promise<string | undefined>>();
     // For an admin token core lists every user's files unless told whose.
     const userId = () => {
-        ownUserId ??= client.getCurrentUser()
-            .then(user => {
-                const id = user.id ?? user._id ?? user.userId;
-                return typeof id === 'string' ? id : undefined;
-            })
-            .catch(() => {
-                ownUserId = undefined;
-                return undefined;
-            });
+        const key = client.contextKey;
+        let ownUserId = ownUserIds.get(key);
+        if (!ownUserId) {
+            ownUserId = client.getCurrentUser()
+                .then(user => {
+                    const id = user.id ?? user._id ?? user.userId;
+                    return typeof id === 'string' ? id : undefined;
+                })
+                .catch(() => {
+                    ownUserIds.delete(key);
+                    return undefined;
+                });
+            ownUserIds.set(key, ownUserId);
+        }
         return ownUserId;
     };
 

@@ -9,6 +9,8 @@ import { registerRunTools } from './tools/runs.js';
 import { registerFileTools } from './tools/files.js';
 import { registerAdminTools } from './tools/admin.js';
 import { registerIntegrationTools } from './tools/integrations.js';
+import { registerContextTools } from './tools/context.js';
+import { registerWebhookTools } from './tools/webhooks.js';
 import { compatibilityWarning } from './tenant.js';
 import { GatewayManager, type Logger } from './tools/gateway.js';
 import { FLOW_AUTHORING_GUIDE } from './guide.js';
@@ -20,7 +22,8 @@ export { VERSION } from './version.js';
 /** Instruction paragraphs per toolset; only enabled ones reach the client. */
 const INSTRUCTION_PARTS: [Toolset | 'always', string][] = [
     ['always', `Tools for the Appmixer workflow-automation platform, operating on the
-authenticated user's tenant.`],
+authenticated user's tenant. Calls act in the user's personal space unless
+switch_context moved the session into a user group's shared space.`],
     ['flows', `- Flow IDs are not guessable: call list_flows first.
 - get_flow without include_descriptor lists the flow's components and their IDs
   (needed by trigger_component); request the full descriptor only when you need
@@ -82,6 +85,8 @@ export function createAppmixerServer(config: Config, log: Logger): AppmixerMcpSe
     registerRunTools(tools, client);
     registerFileTools(tools, client);
     registerIntegrationTools(tools, client);
+    registerWebhookTools(tools, client);
+    registerContextTools(tools, client);
     registerAdminTools(tools, client);
     if (config.tools.has('authoring')) {
         server.registerResource(

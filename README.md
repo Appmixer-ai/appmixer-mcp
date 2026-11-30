@@ -111,11 +111,11 @@ watches flows can run with `TOOLS=flows,insights`. Sizes as measured from
 
 | Toolset | Tools | ≈ Tokens |
 |---|---|---|
-| `flows` | 14 | 2,200 |
-| `authoring` | 10 | 2,600 |
-| `accounts` | 9 | 1,600 |
-| `data` | 11 | 1,700 |
-| `insights` | 8 | 1,600 |
+| `flows` | 20 | 3,200 |
+| `authoring` | 11 | 3,000 |
+| `accounts` | 11 | 2,000 |
+| `data` | 12 | 1,800 |
+| `insights` | 9 | 1,700 |
 | `integrations` | 4 | 900 |
 | `mcpgateway` | dynamic | — |
 | `admin` | 18 | 3,100 |
@@ -124,8 +124,11 @@ watches flows can run with `TOOLS=flows,insights`. Sizes as measured from
 admin scope and acts on the whole tenant, so enable it explicitly
 (`TOOLS=api,admin`; `all` includes it).
 
-`get_tenant_info` is always registered: the tenant's appmixer-core version,
-tenant ID and Studio URL, and whether that core is supported (6.5 and newer).
+Three tools are always registered (≈ 400 tokens): `get_tenant_info` (the
+tenant's appmixer-core version, tenant ID and Studio URL, and whether that core
+is supported, 6.5 and newer), and `get_context` / `switch_context`, which move
+the session between the user's personal space and a user group's shared space
+(every later call then sees that space's flows, accounts and data).
 An unknown name in `TOOLS` stops the server with an error instead of quietly
 registering nothing.
 
@@ -141,7 +144,7 @@ Run and watch existing automations.
 | `start_flow` | write | Start a flow. |
 | `stop_flow` | write | Stop a flow. |
 | `delete_flow` | destructive | Permanently delete a flow. |
-| `clone_flow` | write | Copy a flow, optionally carrying its accounts over. |
+| `clone_flow` | write | Copy a flow (or one of its snapshots), optionally carrying its accounts over. |
 | `trigger_component` | write | Send a POST/PUT/PATCH/DELETE webhook request to a trigger component of a running flow. |
 | `read_component_trigger` | read | Send a GET request to a trigger component that listens on GET. |
 | `send_app_event` | write | Send a named App Event to the user's flows. |
@@ -149,6 +152,11 @@ Run and watch existing automations.
 | `list_flow_versions` | read | Saved snapshots of a flow. |
 | `create_flow_version` | write | Snapshot the current state before a risky edit. |
 | `restore_flow_version` | destructive | Roll the flow back to a snapshot. |
+| `get_flow_version` | read | A snapshot and the components added, removed or changed since. |
+| `label_flow_version` / `delete_flow_version` | write / destructive | Label or delete a snapshot. |
+| `list_url_aliases` | read | Stable public webhook URLs and the triggers they forward to. |
+| `set_url_alias` | write | Create a stable webhook URL for a trigger, or point an existing one at another trigger. |
+| `delete_url_alias` | destructive | Delete a URL alias. |
 
 ### Authoring (`TOOLS=authoring`)
 
@@ -166,6 +174,7 @@ Build and change flows.
 | `test_flow` | write | Dry-run one component + its downstream graph with sample input, without starting the flow. |
 | `get_component_options` | read | Resolve dynamic inspector/output-port options (channel pickers, sheet lists, generated variables) at runtime. |
 | `list_modifiers` | read | The `g_*` modifier catalogue of this tenant, filterable. |
+| `try_modifier` | read | Evaluate a field's template and modifier chain against sample data. |
 
 ### Accounts (`TOOLS=accounts`)
 
@@ -182,6 +191,7 @@ Connect and manage the third-party accounts flows use.
 | `get_account_flows` | read | Flows that use an account. |
 | `rename_account` | write | Change an account's display name in Appmixer. |
 | `delete_account` | destructive | Disconnect an account; it is unassigned from every component. Returns the flows that used it. |
+| `list_oauth_apps` / `delete_oauth_app` | read / destructive | The user's own OAuth apps (client ID and secret for a connector), usable with `connect_account`'s `oauth_app`; secrets never shown, adding one is done in Studio. |
 
 ### Data (`TOOLS=data`)
 
@@ -194,6 +204,7 @@ Data stores and files that flows read and write.
 | `get_store_records` | read | Records of a store, with the total count; `search` finds text in keys (and in values that are plain text). |
 | `set_store_record` | write | Create or overwrite one record (the value is stored verbatim). |
 | `delete_store_record` | destructive | Delete one record. |
+| `export_store` | write | All records as CSV or JSON, returned or saved to the file storage. |
 | `list_files` / `read_file` | read | Files in the user's file storage; text and images come back as content. |
 | `upload_file` | write | Upload a file (text or base64, up to 5 MB) for flows to read. |
 | `delete_file` | destructive | Delete a file. |
@@ -208,6 +219,7 @@ Find out what a flow did and why it failed.
 | `list_flow_runs` | read | Recent runs of a flow with start and end time, record and error counts, components passed. |
 | `get_log` | read | One log record in full. |
 | `get_usage` | read | Messages processed, running flows, active connectors, apps used; or one flow's message totals. |
+| `get_limits` | read | Storage quota and flow limits that apply to the user, with current use. |
 | `list_unprocessed_messages` | read | Messages parked by the default error handling (dead-letter queue). |
 | `get_unprocessed_message` | read | One parked message in full: the error and the input that failed. |
 | `retry_unprocessed_message` | write | Replay a parked message once the flow is fixed. |
