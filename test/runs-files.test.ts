@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createAppmixerServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
-import { groupRuns, logQuery } from '../src/tools/runs.js';
+import { defaultRange, groupRuns, logQuery } from '../src/tools/runs.js';
 import { asText, contentTypeFor, describeFile } from '../src/tools/files.js';
 import { futureJwt, jsonResponse } from './helpers.js';
 
@@ -39,6 +39,13 @@ describe('run helpers', () => {
             errors: 1,
             components: ['x.y.z.Send', 'x.y.z.Trigger']
         });
+    });
+
+    it('defaults the usage range to the last 30 days, because core 6.5 needs both dates', () => {
+        const now = new Date('2026-11-30T12:00:00Z');
+        expect(defaultRange(undefined, undefined, now)).toEqual({ from: '2026-10-31', to: '2026-11-30' });
+        expect(defaultRange(undefined, '2026-03-01', now)).toEqual({ from: '2026-01-30', to: '2026-03-01' });
+        expect(defaultRange('2026-01-01', '2026-01-31', now)).toEqual({ from: '2026-01-01', to: '2026-01-31' });
     });
 
     it('builds the Lucene query from the filters, quoting the correlation id', () => {

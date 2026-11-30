@@ -147,9 +147,9 @@ export function registerRunTools(server: McpServer, client: AppmixerClient): voi
         inputSchema: {
             flow_id: z.string().min(1).optional().describe('Only this flow.'),
             from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
-                .describe('Start date, YYYY-MM-DD (not used with flow_id).'),
+                .describe('Start date, YYYY-MM-DD; defaults to 30 days before `to` (not used with flow_id).'),
             to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
-                .describe('End date, YYYY-MM-DD (not used with flow_id).')
+                .describe('End date, YYYY-MM-DD; defaults to today (not used with flow_id).')
         },
         annotations: { readOnlyHint: true }
     }, safeHandler(async ({ flow_id, from, to }) => {
@@ -157,8 +157,20 @@ export function registerRunTools(server: McpServer, client: AppmixerClient): voi
             const stats = await client.getFlowTelemetry(flow_id);
             return textResult({ flowId: flow_id, messages: stats.totalCount, bytes: stats.totalSize });
         }
-        return textResult(await client.getTelemetry({ from, to }));
+        // Core 6.5 answers 500 when either date is missing (Telemetry.getUsedApps
+        // asserts both), so default to the last 30 days.
+        const range = defaultRange(from, to);
+        return textResult(await client.getTelemetry(range));
     }));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Fill in a missing end (today) and start (30 days before the end), as YYYY-MM-DD in UTC. */
+export function defaultRange(from?: string, to?: string, now = new Date()): { from: string; to: string } {
+    const end = to ?? now.toISOString().slice(0, 10);
+    const start = from ?? new Date(Date.parse(`${end}T00:00:00Z`) - 30 * DAY_MS).toISOString().slice(0, 10);
+    return { from: start, to: end };
 }
 
 /** Shorten a log message for listings; get_log returns it whole. */
