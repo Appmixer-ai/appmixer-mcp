@@ -90,6 +90,28 @@ try {
     }
     if (!sawMessage) throw new Error('Trigger output not found in flow logs.');
 
+    // The event made one run; it must show up as such, and drilling into it
+    // must reach the same message.
+    const { runs } = JSON.parse(await call('list_flow_runs', { id: flowId }));
+    if (!runs.length || !runs[0].correlationId) throw new Error(`No run listed: ${JSON.stringify(runs)}`);
+    const run = JSON.parse(await call('get_flow_logs', {
+        id: flowId, correlation_id: runs[0].correlationId, oldest_first: true
+    }));
+    if (!run.logs.length || run.logs.some(entry => entry.correlationId !== runs[0].correlationId)) {
+        throw new Error(`correlation_id filter did not narrow to the run: ${JSON.stringify(run.logs)}`);
+    }
+    const withMessage = run.logs.find(entry => JSON.stringify(entry.message ?? '').includes('hello from e2e'));
+    if (!withMessage?.logId) throw new Error('No logId on the record carrying the event.');
+    const record = await call('get_log', { log_id: withMessage.logId });
+    if (!record.includes('hello from e2e')) throw new Error('get_log did not return the whole record.');
+    const errors = JSON.parse(await call('get_flow_logs', { id: flowId, errors_only: true }));
+    if (errors.count !== 0) throw new Error(`Unexpected errors in a clean run: ${JSON.stringify(errors.logs)}`);
+
+    const usage = JSON.parse(await call('get_usage', { flow_id: flowId }));
+    if (typeof usage.messages !== 'number') throw new Error(`get_usage for a flow: ${JSON.stringify(usage)}`);
+    const tenantUsage = JSON.parse(await call('get_usage'));
+    if (!tenantUsage.runningFlows) throw new Error(`get_usage: ${JSON.stringify(tenantUsage)}`);
+
     console.log('E2E AUTHORING OK');
 } finally {
     if (flowId) {

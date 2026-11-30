@@ -5,6 +5,8 @@ import { registerApiTools } from './tools/api.js';
 import { registerAuthoringTools } from './tools/authoring.js';
 import { registerDataTools } from './tools/data.js';
 import { registerAccountTools } from './tools/accounts.js';
+import { registerRunTools } from './tools/runs.js';
+import { registerFileTools } from './tools/files.js';
 import { compatibilityWarning } from './tenant.js';
 import { GatewayManager, type Logger } from './tools/gateway.js';
 import { FLOW_AUTHORING_GUIDE } from './guide.js';
@@ -30,6 +32,9 @@ authenticated user's tenant.
   passwords in chat). If it returns a url, the user has not seen it: show it,
   end your turn, and call get_account_connection only after they say they are
   done. Bind other components with assign_account.
+- To find out why a flow misbehaves: list_flow_runs, then get_flow_logs with the
+  run's correlation_id (errors_only for failures), get_log for a whole message,
+  and list_unprocessed_messages for messages parked after an error.
 - Additional tools may appear or disappear at runtime: any flow that contains a
   running "MCP Gateway" component contributes its connected tools to this server.`;
 
@@ -54,6 +59,8 @@ export function createAppmixerServer(config: Config, log: Logger): AppmixerMcpSe
         registerAuthoringTools(server, client);
         registerDataTools(server, client);
         registerAccountTools(server, client);
+        registerRunTools(server, client);
+        registerFileTools(server, client);
         server.registerResource(
             'flow-authoring-guide',
             'appmixer://guides/flow-authoring',

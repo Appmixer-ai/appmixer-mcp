@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AppmixerClient } from '../client.js';
+import { logId, logQuery, NEWEST_FIRST, shortMessage } from './runs.js';
 import { safeHandler, textResult, truncate } from '../format.js';
 
 const FLOW_ID = z.string().min(1).describe('The ID of the flow.');
@@ -81,29 +82,47 @@ export function registerApiTools(server: McpServer, client: AppmixerClient): voi
 
     server.registerTool('get_flow_logs', {
         title: 'Get Flow Logs',
-        description: 'Get execution logs of an Appmixer flow. Optionally filter with an Apache Lucene ' +
-            'query over fields such as "msg", "@timestamp", "portType", "port", "correlationId", ' +
-            '"senderType", "senderId" and "inputMessages".',
+        description: 'Get execution logs of an Appmixer flow, newest first. Narrow to one run with ' +
+            'correlation_id (see list_flow_runs) or to failures with errors_only; `query` adds an ' +
+            'Apache Lucene filter over fields such as "msg", "port", "portType", "componentId", ' +
+            '"componentType" and "severity". Messages are shortened; get_log with a record\'s logId ' +
+            'returns it whole.',
         inputSchema: {
             id: FLOW_ID,
-            query: z.string().optional().describe('Apache Lucene query to filter the logs.'),
+            correlation_id: z.string().min(1).optional()
+                .describe('Only the records of one run (see list_flow_runs).'),
+            errors_only: z.boolean().default(false).describe('Only records with severity "error".'),
+            query: z.string().optional().describe('Additional Apache Lucene query.'),
+            oldest_first: z.boolean().default(false)
+                .describe('Return the oldest records first, e.g. to read one run in order.'),
             size: z.number().int().min(1).max(100).default(20)
-                .describe('Maximum number of log records to return.')
+                .describe('Maximum number of log records to return.'),
+            from: z.number().int().min(0).default(0).describe('Offset for paging (see nextFrom).')
         },
         annotations: { readOnlyHint: true }
-    }, safeHandler(async ({ id, query, size }) => {
-        const logs = await client.getLogs(id, { query, size });
+    }, safeHandler(async ({ id, correlation_id, errors_only, query, oldest_first, size, from }) => {
+        const logs = await client.getLogs(id, {
+            query: logQuery({ query, correlationId: correlation_id, errorsOnly: errors_only }),
+            size,
+            from,
+            sort: oldest_first ? 'gridTimestamp:asc' : NEWEST_FIRST
+        });
         const hits = (logs.hits || []).map(hit => ({
-            timestamp: hit['@timestamp'],
+            logId: logId(hit),
+            timestamp: hit.gridTimestamp ?? hit['@timestamp'],
             severity: hit.severity,
             componentId: hit.componentId,
             componentType: hit.componentType,
             port: hit.port,
             portType: hit.portType,
             correlationId: hit.correlationId,
-            message: typeof hit.msg === 'string' ? truncate(hit.msg, 500) : hit.msg
+            message: shortMessage(hit.msg)
         }));
-        return textResult({ count: hits.length, logs: hits });
+        return textResult({
+            count: hits.length,
+            nextFrom: hits.length === size ? from + size : undefined,
+            logs: hits
+        });
     }));
 
     server.registerTool('list_unprocessed_messages', {

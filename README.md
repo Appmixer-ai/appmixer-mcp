@@ -111,7 +111,10 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `list_flows` | read | List flows (pattern filter, pagination). |
 | `get_flow` | read | Flow metadata + component list; optionally the full descriptor. |
 | `get_flow_status` | read | Runtime status of a flow. |
-| `get_flow_logs` | read | Execution logs, filterable with Lucene query syntax. |
+| `get_flow_logs` | read | Execution logs, newest first; filter one run (`correlation_id`) or errors only; each record has a `logId`. |
+| `list_flow_runs` | read | Recent runs of a flow with start and end time, record and error counts, components passed. |
+| `get_log` | read | One log record in full. |
+| `get_usage` | read | Messages processed, running flows, active connectors, apps used; or one flow's message totals. |
 | `list_unprocessed_messages` | read | Messages parked by the default error handling (dead-letter queue). |
 | `get_unprocessed_message` | read | One parked message in full: the error and the input that failed. |
 | `retry_unprocessed_message` | write | Replay a parked message once the flow is fixed. |
@@ -162,6 +165,9 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `get_store_records` | read | Records of a store, with the total count; `search` finds text in keys (and in values that are plain text). |
 | `set_store_record` | write | Create or overwrite one record (the value is stored verbatim). |
 | `delete_store_record` | destructive | Delete one record. |
+| `list_files` / `read_file` | read | Files in the user's file storage; text and images come back as content. |
+| `upload_file` | write | Upload a file (text or base64, up to 5 MB) for flows to read. |
+| `delete_file` | destructive | Delete a file. |
 | `list_flow_versions` | read | Saved snapshots of a flow. |
 | `create_flow_version` | write | Snapshot the current state before a risky edit. |
 | `restore_flow_version` | destructive | Roll the flow back to a snapshot. |

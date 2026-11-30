@@ -1,7 +1,8 @@
-// Live E2E for data stores and connected accounts through the MCP server:
-// a store's whole life (create -> write -> search -> rename -> delete), and
-// read-only checks of the user's accounts. Creates nothing that outlives the
-// run: the store is deleted in `finally`, and no account is created, changed
+// Live E2E for data stores, files and connected accounts through the MCP
+// server: a store's whole life (create -> write -> search -> rename ->
+// delete), a file's (upload -> list -> read -> delete), and read-only checks
+// of the user's accounts. Creates nothing that outlives the run: the store
+// and the file are deleted in `finally`, and no account is created, changed
 // or deleted. Requires APPMIXER_* env vars.
 // Usage: node test/e2e-data.mjs
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -67,6 +68,25 @@ try {
 }
 const { stores: after } = await call('list_stores');
 assert(!after.some(store => store.storeId === storeId), 'store still listed after delete_store');
+
+// Files: upload -> list -> read back -> delete. The name is unique per run,
+// and the file is deleted in `finally`.
+const csv = 'order,total\norder-1,5\norder-2,7\n';
+const uploaded = await call('upload_file', { filename: `${name}.csv`, content: csv });
+assert(uploaded.fileId, `upload_file: ${JSON.stringify(uploaded)}`);
+try {
+    const listed = await call('list_files', { limit: 50 });
+    const entry = listed.files.find(file => file.fileId === uploaded.fileId);
+    assert(entry, 'uploaded file not listed');
+    assert(entry.bytes === Buffer.byteLength(csv) && entry.kept === true,
+        `listed file: ${JSON.stringify(entry)}`);
+    const read = await client.callTool({ name: 'read_file', arguments: { file_id: uploaded.fileId } });
+    assert(!read.isError && read.content[0].text.endsWith(csv), `read_file: ${read.content[0].text}`);
+} finally {
+    await call('delete_file', { file_id: uploaded.fileId });
+}
+const afterFiles = await call('list_files', { limit: 50 });
+assert(!afterFiles.files.some(file => file.fileId === uploaded.fileId), 'file still listed after delete_file');
 
 // Accounts: read-only. The CI user may have none, so these checks run only
 // when there is something to check.
