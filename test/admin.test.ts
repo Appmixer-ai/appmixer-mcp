@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createAppmixerServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
-import { maskConfig, serviceId } from '../src/tools/admin.js';
+import { maskConfig, maskSetting, mergeAclRules, secretFields, serviceId } from '../src/tools/admin.js';
 import { futureJwt, jsonResponse } from './helpers.js';
 
 const BASE_URL = 'https://api.tenant.appmixer.cloud';
@@ -46,6 +46,36 @@ describe('admin helpers', () => {
 
     it('accepts dotted connector IDs', () => {
         expect(serviceId(' appmixer.slack ')).toBe('appmixer:slack');
+    });
+
+    it('hides secret tenant settings, also inside JSON values', () => {
+        expect(maskSetting('COPILOT_LLM_API_KEY', 'sk-live-123')).toBe('(set, hidden)');
+        expect(maskSetting('ACCESS_TOKEN_TTL', '3600')).toBe('3600');
+        expect(maskSetting('FLOW_LIMIT_RULES_ENABLED', 'true')).toBe('true');
+        expect(maskSetting('IDP_CONFIG', '{"entryPoint":"https://idp.test","cert":"MIIC..."}'))
+            .toEqual({ entryPoint: 'https://idp.test', cert: '(set, hidden)' });
+        expect(maskSetting('STORAGE_QUOTA_RULES', '[{"scope":"user","limit":5}]'))
+            .toEqual([{ scope: 'user', limit: 5 }]);
+    });
+
+    it('finds secret fields anywhere in a JSON value', () => {
+        expect(secretFields({ entryPoint: 'x', nested: [{ privateKey: 'p' }], apiKey: '' }))
+            .toEqual(['nested[0].privateKey']);
+    });
+
+    it('merges ACL rules by role and resource', () => {
+        const current = [
+            { role: 'admin', resource: 'flows', action: ['*'] },
+            { role: 'user', resource: 'flows', action: ['*'] },
+            { role: 'tester', resource: 'flows', action: ['*'] }
+        ];
+        expect(mergeAclRules(current,
+            [{ role: 'user', resource: 'flows', action: ['read', '!delete'] }],
+            [{ role: 'tester', resource: 'flows' }]
+        )).toEqual([
+            { role: 'admin', resource: 'flows', action: ['*'] },
+            { role: 'user', resource: 'flows', action: ['read', '!delete'] }
+        ]);
     });
 });
 
@@ -145,5 +175,85 @@ describe('admin toolset', () => {
 
         expect(result.isError).toBe(true);
         expect(text(result)).toMatch(/admin scope/);
+    });
+
+    it('set_tenant_setting refuses secrets and sends nothing', async () => {
+        const client = await connectedClient();
+
+        const byName = await client.callTool({
+            name: 'set_tenant_setting', arguments: { key: 'COPILOT_LLM_API_KEY', value: 'sk-1' }
+        });
+        const nested = await client.callTool({
+            name: 'set_tenant_setting', arguments: { key: 'IDP_CONFIG', value: { entryPoint: 'x', cert: 'MIIC' } }
+        });
+
+        expect(byName.isError).toBe(true);
+        expect(nested.isError).toBe(true);
+        expect(text(nested)).toMatch(/cert.*Backoffice.*Nothing was changed/s);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('set_tenant_setting stores JSON values as strings', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ key: 'STORE_LIMIT_RULES', value: '[{"limit":5}]' }));
+        const client = await connectedClient();
+
+        await client.callTool({ name: 'set_tenant_setting', arguments: { key: 'STORE_LIMIT_RULES', value: [{ limit: 5 }] } });
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe(`${BASE_URL}/config`);
+        expect(JSON.parse(init.body)).toEqual({ key: 'STORE_LIMIT_RULES', value: '[{"limit":5}]' });
+    });
+
+    it('list_tenant_settings never shows secret values', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse([
+            { key: 'COPILOT_LLM_API_KEY', value: 'sk-do-not-leak' },
+            { key: 'FLOW_LIMIT_RULES_ENABLED', value: 'false' }
+        ]));
+        const client = await connectedClient();
+
+        const result = text(await client.callTool({ name: 'list_tenant_settings', arguments: {} }));
+
+        expect(result).not.toContain('sk-do-not-leak');
+        expect(JSON.parse(result).settings).toContainEqual({ key: 'FLOW_LIMIT_RULES_ENABLED', value: 'false' });
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/config?includeDefaults=true`);
+    });
+
+    it('update_acl writes the merged rule list', async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse([
+                { role: 'admin', resource: 'flows', action: ['*'] },
+                { role: 'user', resource: 'flows', action: ['*'] }
+            ]))
+            .mockResolvedValueOnce(jsonResponse([]));
+        const client = await connectedClient();
+
+        await client.callTool({
+            name: 'update_acl',
+            arguments: { type: 'routes', set: [{ role: 'user', resource: 'flows', action: ['read', '!delete'] }] }
+        });
+
+        const [url, init] = fetchMock.mock.calls[1];
+        expect(url).toBe(`${BASE_URL}/acl/routes`);
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(init.body)).toEqual([
+            { role: 'admin', resource: 'flows', action: ['*'] },
+            { role: 'user', resource: 'flows', action: ['read', '!delete'] }
+        ]);
+    });
+
+    it('update_acl refuses to remove every admin rule', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse([
+            { role: 'admin', resource: 'flows', action: ['*'] },
+            { role: 'user', resource: 'flows', action: ['*'] }
+        ]));
+        const client = await connectedClient();
+
+        const result = await client.callTool({
+            name: 'update_acl', arguments: { type: 'routes', remove: [{ role: 'admin', resource: 'flows' }] }
+        });
+
+        expect(result.isError).toBe(true);
+        expect(text(result)).toMatch(/admin role/);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });

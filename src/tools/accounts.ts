@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { AppmixerClient, AuthStatus, AuthUrlResult } from '../client.js';
-import { currentCallSignal } from '../cancellation.js';
+import { currentCallSignal, pause } from '../cancellation.js';
 import { ApiError } from '../errors.js';
 import { safeHandler, textResult, type HandlerExtra } from '../format.js';
 import { MIN_CORE_VERSION, compatibilityWarning, supportsCore } from '../tenant.js';
@@ -15,20 +15,6 @@ const MAX_WAIT_SECONDS = 60;
 const TICKET_TTL_MS = 10 * 60_000;
 /** After the user accepts the link, how long connect_account itself waits for the result. */
 const ELICITED_WAIT_MS = 5 * 60_000;
-
-/** Resolve after `ms`, or early when the tool call is cancelled. */
-function pause(ms: number): Promise<void> {
-    const signal = currentCallSignal();
-    return new Promise(resolve => {
-        const timer = setTimeout(done, ms);
-        function done() {
-            clearTimeout(timer);
-            signal?.removeEventListener('abort', done);
-            resolve();
-        }
-        signal?.addEventListener('abort', done, { once: true });
-    });
-}
 
 type ConnectionKind = 'oauth' | 'form' | 'form-then-oauth';
 

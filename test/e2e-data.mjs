@@ -1,7 +1,7 @@
 // Live E2E for data stores, files and connected accounts through the MCP
 // server: a store's whole life (create -> write -> search -> rename ->
 // delete), a file's (upload -> list -> read -> delete), and read-only checks
-// of the user's accounts. Creates nothing that outlives the run: the store
+// of the user's accounts and integrations. Creates nothing that outlives the run: the store
 // and the file are deleted in `finally`, and no account is created, changed
 // or deleted. Requires APPMIXER_* env vars.
 // Usage: node test/e2e-data.mjs
@@ -99,6 +99,16 @@ if (accounts.length) {
     assert(Array.isArray(usage.flows), `get_account_flows: ${JSON.stringify(usage)}`);
 } else {
     console.log('-- accounts: the user has none; test_account and get_account_flows skipped');
+}
+
+// Integrations: read-only. Checks the type filters the tool sends are ones
+// core accepts; the user may have no integrations at all.
+for (const kind of ['templates', 'drafts', 'instances']) {
+    const listed = await call('list_integrations', { kind, limit: 5 });
+    assert(Array.isArray(listed.integrations), `list_integrations ${kind}: ${JSON.stringify(listed)}`);
+    const wrongType = listed.integrations.find(row => row.type !== { templates: 'integration-template',
+        drafts: 'integration-draft', instances: 'integration-instance' }[kind]);
+    assert(!wrongType, `list_integrations ${kind} returned a ${wrongType?.type}`);
 }
 
 await client.close();
