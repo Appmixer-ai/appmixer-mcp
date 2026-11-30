@@ -8,6 +8,7 @@ import { registerAccountTools } from './tools/accounts.js';
 import { registerRunTools } from './tools/runs.js';
 import { registerFileTools } from './tools/files.js';
 import { registerAdminTools } from './tools/admin.js';
+import { registerIntegrationTools } from './tools/integrations.js';
 import { compatibilityWarning } from './tenant.js';
 import { GatewayManager, type Logger } from './tools/gateway.js';
 import { FLOW_AUTHORING_GUIDE } from './guide.js';
@@ -38,9 +39,13 @@ authenticated user's tenant.`],
     ['insights', `- To find out why a flow misbehaves: list_flow_runs, then get_flow_logs with the
   run's correlation_id (errors_only for failures), get_log for a whole message,
   and list_unprocessed_messages for messages parked after an error.`],
-    ['admin', `- Admin tools act on the whole tenant (connector configuration, users, groups).
-  Confirm with the user before any change. Connector secrets and passwords never
-  go through the chat: they are hidden when read and refused when written.`],
+    ['integrations', `- Integrations are flows offered to the tenant's users: a draft (edited like any
+  flow), a published template, and the instances users activate. After changing
+  a published integration, update_integration_instances rolls it out.`],
+    ['admin', `- Admin tools act on the whole tenant (connector configuration, users, groups,
+  tenant settings, access rules). Confirm with the user before any change.
+  Secrets (connector secrets, API keys, passwords) never go through the chat:
+  they are hidden when read and refused when written.`],
     ['mcpgateway', `- Additional tools may appear or disappear at runtime: any flow that contains a
   running "MCP Gateway" component contributes its connected tools to this server.`]
 ];
@@ -76,6 +81,7 @@ export function createAppmixerServer(config: Config, log: Logger): AppmixerMcpSe
     registerAccountTools(tools, client);
     registerRunTools(tools, client);
     registerFileTools(tools, client);
+    registerIntegrationTools(tools, client);
     registerAdminTools(tools, client);
     if (config.tools.has('authoring')) {
         server.registerResource(

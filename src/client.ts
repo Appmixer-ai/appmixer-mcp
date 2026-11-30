@@ -17,6 +17,25 @@ interface RequestOptions {
 }
 
 /** A downloaded file's bytes and the content type the tenant sent with them. */
+export type AclType = 'routes' | 'components';
+
+/** One ACL rule; `role` is a user scope (admin, user, tester or a custom one). */
+export interface AclRule {
+    role: string;
+    resource: string;
+    action: string[];
+    attributes?: string[];
+}
+
+/** Status of an integration background task (core's BackgroundTask). */
+export interface IntegrationTask {
+    status?: 'in_progress' | 'completed' | 'failed' | 'cancelled';
+    stepsDone?: number;
+    stepsTotal?: number;
+    err?: string;
+    data?: unknown;
+}
+
 export interface Download {
     data: Buffer;
     contentType?: string;
@@ -803,6 +822,47 @@ export class AppmixerClient {
     /** Never forced: core refuses while the group still owns flows, accounts or data. */
     deleteUserGroup(groupId: string) {
         return this.request<unknown>(`/user-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+    }
+
+    /** Tenant settings stored in the database, plus defaults of the limit and quota rules. */
+    listTenantSettings() {
+        return this.request<{ key: string; value: string }[]>('/config', { query: { includeDefaults: 'true' } });
+    }
+
+    /** Core validates known keys; an unknown key is stored and has no effect. */
+    setTenantSetting(key: string, value: string) {
+        return this.request<{ key: string; value: string }>('/config', { method: 'POST', body: { key, value } });
+    }
+
+    /** Removes the stored value, so the setting falls back to its default. */
+    deleteTenantSetting(key: string) {
+        return this.request(`/config/${encodeURIComponent(key)}`, { method: 'DELETE' });
+    }
+
+    getAclRules(type: AclType) {
+        return this.request<AclRule[]>(`/acl/${type}`);
+    }
+
+    /** Replaces the whole rule list of the type. */
+    setAclRules(type: AclType, rules: AclRule[]) {
+        return this.request<AclRule[]>(`/acl/${type}`, { method: 'POST', body: rules });
+    }
+
+    // ---- Integrations (templates published from a draft, instances users activate) ----
+
+    /** Push the template's current version to its instances; a background task. */
+    updateIntegrationInstances(flowId: string) {
+        return this.request<{ ticket: string }>(
+            `/integrations/${encodeURIComponent(flowId)}/update-integration-instances`, { method: 'POST', body: {} });
+    }
+
+    /** Delete the draft, the template and every instance; a background task. */
+    deleteIntegration(flowId: string) {
+        return this.request<{ ticket: string }>(`/integrations/${encodeURIComponent(flowId)}`, { method: 'DELETE' });
+    }
+
+    getIntegrationTask(ticket: string) {
+        return this.request<IntegrationTask>(`/integrations/status/${encodeURIComponent(ticket)}`);
     }
 
     getGateways() {

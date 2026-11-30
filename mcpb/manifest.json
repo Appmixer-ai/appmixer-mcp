@@ -72,7 +72,7 @@
         "tools": {
             "type": "string",
             "title": "Enabled tool groups",
-            "description": "Comma-separated toolsets: flows, authoring, accounts, data, insights, mcpgateway (tools published by MCP Gateway components in your flows), admin (tenant administration; needs an admin user). \"api\" is the first five, \"all\" everything.",
+            "description": "Comma-separated toolsets: flows, authoring, accounts, data, insights, integrations, mcpgateway (tools published by MCP Gateway components in your flows), admin (tenant administration; needs an admin user). \"api\" is the first six, \"all\" everything.",
             "default": "api,mcpgateway",
             "required": false
         }

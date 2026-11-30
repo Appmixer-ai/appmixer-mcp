@@ -92,7 +92,7 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 | `APPMIXER_ACCESS_TOKEN` | Appmixer access token (JWT). Recommended over username/password. |
 | `APPMIXER_USERNAME` | Appmixer username — only needed when no token is provided, or to let the server renew expired tokens automatically. |
 | `APPMIXER_PASSWORD` | Appmixer password (see above). |
-| `TOOLS` | Enabled toolsets, comma-separated: `flows`, `authoring`, `accounts`, `data`, `insights`, `mcpgateway`, `admin`; `api` is the first five, `all` everything. Default `api,mcpgateway`. See [Tools](#tools). |
+| `TOOLS` | Enabled toolsets, comma-separated: `flows`, `authoring`, `accounts`, `data`, `insights`, `integrations`, `mcpgateway`, `admin`; `api` is the first six, `all` everything. Default `api,mcpgateway`. See [Tools](#tools). |
 
 ### Authentication notes
 
@@ -104,7 +104,7 @@ that flow is tracked in [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md)
 
 ## Tools
 Tools come in toolsets, chosen with `TOOLS` (comma-separated). The default,
-`api,mcpgateway`, enables everything; `api` stands for the five toolsets below.
+`api,mcpgateway`, enables everything but `admin`; `api` stands for the six toolsets below.
 Every tool schema costs context in each conversation, so a client that only
 watches flows can run with `TOOLS=flows,insights`. Sizes as measured from
 `tools/list` (tokens estimated as characters / 4):
@@ -116,8 +116,9 @@ watches flows can run with `TOOLS=flows,insights`. Sizes as measured from
 | `accounts` | 9 | 1,600 |
 | `data` | 11 | 1,700 |
 | `insights` | 8 | 1,600 |
+| `integrations` | 4 | 900 |
 | `mcpgateway` | dynamic | — |
-| `admin` | 13 | 2,000 |
+| `admin` | 18 | 3,100 |
 
 `admin` is never part of the default or of `api`: it needs a token with the
 admin scope and acts on the whole tenant, so enable it explicitly
@@ -212,6 +213,19 @@ Find out what a flow did and why it failed.
 | `retry_unprocessed_message` | write | Replay a parked message once the flow is fixed. |
 | `delete_unprocessed_message` | destructive | Discard a parked message. |
 
+### Integrations (`TOOLS=integrations`)
+
+Integrations the tenant offers its users: a draft (edited with the flow and
+authoring tools like any flow), the published template, and the instances users
+activate. Publishing a draft is still done in Studio.
+
+| Tool | Kind | Description |
+|---|---|---|
+| `list_integrations` | read | Templates, drafts or instances; the instances of one template. |
+| `update_integration_instances` | destructive | Roll the template's current version out to its instances (other users' flows; needs an admin token). |
+| `delete_integration` | destructive | Delete the draft, the template and every instance. |
+| `get_integration_task` | read | Progress of a running update or delete. |
+
 The intended authoring loop: read the guide → discover components → `create_flow`
 → fix `validate_flow` errors via `update_flow` → check paths with
 `get_flow_variables` → dry-run with `test_flow` → `start_flow`.
@@ -223,9 +237,10 @@ hint on how to fix the problem.
 
 ### Admin (`TOOLS=admin`)
 
-Backoffice tasks, for a user with the admin scope. Connector secrets and
-passwords never go through the chat: secret-looking settings are hidden when
-read and refused when written (set them in the Backoffice), and a new user
+Backoffice tasks, for a user with the admin scope. Secrets (connector secrets,
+API keys in system settings, passwords) never go through the chat:
+secret-looking values are hidden when read and refused when written (set them
+in the Backoffice), and a new user
 gets a password nobody sees plus an email to set their own.
 
 | Tool | Kind | Description |
@@ -240,6 +255,10 @@ gets a password nobody sees plus an email to set their own.
 | `list_user_groups` / `create_user_group` | read / write | User groups and their members. |
 | `add_group_members` / `remove_group_member` | write / destructive | Group membership. |
 | `delete_user_group` | destructive | Delete a group; refused while it still owns data. |
+| `list_tenant_settings` | read | System settings changed from their defaults, and the limit rules; secret values hidden. |
+| `set_tenant_setting` / `delete_tenant_setting` | destructive | Set a system setting (secrets refused) or reset it to its default. |
+| `get_acl` | read | Access rules per role: what each role may do with flows, which components it may use. |
+| `update_acl` | destructive | Add, replace or remove rules; never leaves the admin role without a rule. |
 
 ### MCP Gateway tools (`TOOLS=mcpgateway`)
 

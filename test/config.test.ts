@@ -30,12 +30,12 @@ describe('loadConfig', () => {
 
     it('defaults TOOLS to api,mcpgateway, i.e. every toolset', () => {
         const config = loadConfig(BASE);
-        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights', 'mcpgateway']));
+        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights', 'integrations', 'mcpgateway']));
     });
 
     it('expands the api alias, case-insensitively', () => {
         const config = loadConfig({ ...BASE, TOOLS: 'API' });
-        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights']));
+        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights', 'integrations']));
     });
 
     it('takes single toolsets', () => {
@@ -67,7 +67,7 @@ describe('loadConfig', () => {
         });
         expect(config.accessToken).toBeUndefined();
         expect(config.username).toBe('user@example.com');
-        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights', 'mcpgateway']));
+        expect(config.tools).toEqual(new Set(['flows', 'authoring', 'accounts', 'data', 'insights', 'integrations', 'mcpgateway']));
     });
 
     it('still requires real credentials when every value is a placeholder', () => {

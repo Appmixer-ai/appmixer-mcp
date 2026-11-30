@@ -41,7 +41,7 @@ Legend: ✅ covered · 🟡 partly · ❌ missing.
 | Data stores | `/stores`, `/store…` | ✅ list, create, rename, delete; records get/search/set/delete | export (a file download, waits for files support); bulk record delete |
 | Files | `/files…` | ✅ list, read, upload, delete | upload is one chunk up to 5 MB; bulk delete |
 | Webhook URLs, URL aliases | `/triggers/{id}/url`, `/url-aliases…` | 🟡 trigger URL | aliases (stable public webhook URLs) |
-| Integrations (templates and instances) | `/integrations…`, flows of type integration | ❌ | publish a template change to instances; remove instances |
+| Integrations (templates and instances) | `/integrations…`, `/flows` filtered by type | 🟡 `list_integrations` (drafts, templates, instances of a template), `update_integration_instances`, `delete_integration`, `get_integration_task` | publishing a draft (draft → template with wizard and shared accounts) is Studio client code with no API of its own; core endpoint needed. `update-integration-instances` reads its options from `req.pre.query`, which is never set, so `inProgressData`/`validate` sent by Studio are ignored |
 | Insights charts and telemetry | `/charts…`, `/telemetry…` | 🟡 `get_usage` | charts are UI-only and can wait |
 | Modifiers | `/modifiers`, `/modifiers/transform` | 🟡 list | try a modifier expression (`/modifiers/transform`) |
 | Custom OAuth app per user | `/user-service-config…` | ❌ | needed when a user brings their own OAuth client |
@@ -74,9 +74,9 @@ looks when it is not opened from Studio.
 |---|---|---|
 | Users | `/users…`, `/user/reset-password` | ✅ list, create (password set by the user via email), edit, delete |
 | User groups | `/user-groups…` | ✅ list, create, add/remove members, delete (refused while the group owns data) |
-| ACL | `/acl…` | read and change role rules |
+| ACL | `/acl…` | ✅ `get_acl`, `update_acl` (read-modify-write by role and resource; refuses to leave the admin role without a rule) |
 | **Connector configuration** | `/service-config…` | 🟡 list, read (secrets hidden), set non-secret settings, delete. Secrets cannot be set through MCP on purpose; until core offers a ticketed form like the one for accounts, they are set in the Backoffice |
-| Tenant configuration | `/config` | system settings (Copilot keys and others) |
+| Tenant configuration | `/config` | 🟡 `list_tenant_settings`, `set_tenant_setting`, `delete_tenant_setting`. Secret-looking settings (API keys, tokens, SSO certificates) are hidden and refused, set in the Backoffice. Core has no endpoint listing the known keys, and an unknown key is stored without effect |
 | Connectors installed | `/components` (POST, DELETE) | upload and remove modules — point 4 |
 | Categories, public files | `/categories`, `/public-files` | catalogue appearance |
 | Quotas | `/quota…` | limits per user and system |

@@ -10,16 +10,18 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
  * - accounts: connect and manage third-party accounts
  * - data: data stores and files
  * - insights: runs, logs, failed messages, usage
+ * - integrations: templates offered to users, their instances, rolling out updates
  * - mcpgateway: tools published by MCP Gateway components (dynamic)
- * - admin: Backoffice tasks (connector configuration, users, groups); never
+ * - admin: Backoffice tasks (connector configuration, users, groups, tenant
+ *   settings, access rules); never
  *   in the default, because every tool there acts on the whole tenant
  */
-export const TOOLSETS = ['flows', 'authoring', 'accounts', 'data', 'insights', 'mcpgateway', 'admin'] as const;
+export const TOOLSETS = ['flows', 'authoring', 'accounts', 'data', 'insights', 'integrations', 'mcpgateway', 'admin'] as const;
 export type Toolset = typeof TOOLSETS[number];
 
 /** Names that stand for several toolsets. `api` keeps its meaning from before the split. */
 export const TOOLSET_ALIASES: Record<string, Toolset[]> = {
-    api: ['flows', 'authoring', 'accounts', 'data', 'insights'],
+    api: ['flows', 'authoring', 'accounts', 'data', 'insights', 'integrations'],
     all: [...TOOLSETS]
 };
 
@@ -90,6 +92,11 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     retry_unprocessed_message: 'insights',
     delete_unprocessed_message: 'insights',
 
+    list_integrations: 'integrations',
+    update_integration_instances: 'integrations',
+    delete_integration: 'integrations',
+    get_integration_task: 'integrations',
+
     list_connector_configs: 'admin',
     get_connector_config: 'admin',
     set_connector_config: 'admin',
@@ -102,7 +109,12 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     create_user_group: 'admin',
     add_group_members: 'admin',
     remove_group_member: 'admin',
-    delete_user_group: 'admin'
+    delete_user_group: 'admin',
+    list_tenant_settings: 'admin',
+    set_tenant_setting: 'admin',
+    delete_tenant_setting: 'admin',
+    get_acl: 'admin',
+    update_acl: 'admin'
 };
 
 /** Expand `TOOLS` names and aliases into toolsets; unknown names are an error, not a silent no-op. */
