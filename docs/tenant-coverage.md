@@ -35,8 +35,8 @@ Legend: ✅ covered · 🟡 partly · ❌ missing.
 | Logs | `/logs` | ✅ `get_flow_logs` | log detail `/logs/{index}/{id}`; logs across flows, not only per flow |
 | Unprocessed messages | `/unprocessed-messages…` | ✅ | — |
 | Components and apps catalogue | `/apps`, `/components`, `/categories` | ✅ | — |
-| **Accounts (connections)** | `/accounts…`, `/auth…` | 🟡 list, assign to component, accounts of a flow | **connecting a new account**; rename, test, delete; share/unshare; flows using an account |
-| Data stores | `/stores`, `/store…` | 🟡 list, create, records get/set/delete | rename and delete a store; search (`find`); export; bulk delete |
+| Accounts (connections) | `/accounts…`, `/auth…` | ✅ list, connect (`connect_account`), test, rename, delete, flows using an account, assign | share/unshare belongs to Integrations; injecting credentials through the API is left out on purpose (secrets would pass through the chat) |
+| Data stores | `/stores`, `/store…` | ✅ list, create, rename, delete; records get/search/set/delete | export (a file download, waits for files support); bulk record delete |
 | Files | `/files…` | ❌ | list, upload, download, delete — flows read and write them |
 | Webhook URLs, URL aliases | `/triggers/{id}/url`, `/url-aliases…` | 🟡 trigger URL | aliases (stable public webhook URLs) |
 | Integrations (templates and instances) | `/integrations…`, flows of type integration | ❌ | publish a template change to instances; remove instances |

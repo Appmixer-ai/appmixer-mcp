@@ -115,7 +115,7 @@ async function describeStatus(client: AppmixerClient, status: AuthStatus): Promi
         status: 'connected',
         accountId,
         service: account?.service ?? status.service,
-        name: account?.name ?? account?.displayName,
+        name: account?.displayName ?? account?.name,
         assignedToComponents: assignedTo,
         next: assignedTo.length
             ? undefined
@@ -160,6 +160,76 @@ export function registerAccountTools(server: McpServer, client: AppmixerClient):
             minSupportedCoreVersion: MIN_CORE_VERSION,
             coreSupported: supportsCore(info.version) ?? 'unknown (the tenant did not report a version)',
             warning: compatibilityWarning(info)
+        });
+    }));
+
+    server.registerTool('rename_account', {
+        title: 'Rename Account',
+        description: 'Change the display name of a connected account, e.g. to tell two Slack ' +
+            'workspaces apart. Only the name in Appmixer changes, not the account at the service.',
+        inputSchema: {
+            account_id: z.string().min(1).describe('The ID of the account (see list_accounts).'),
+            name: z.string().min(3).max(40).describe('The new display name, 3 to 40 characters.')
+        },
+        annotations: { destructiveHint: false, idempotentHint: true }
+    }, safeHandler(async ({ account_id, name }) => {
+        await client.renameAccount(account_id, name);
+        return textResult(`Account ${account_id} renamed to "${name}".`);
+    }));
+
+    server.registerTool('test_account', {
+        title: 'Test Account',
+        description: 'Check whether a connected account still works, i.e. whether the service still ' +
+            'accepts its credentials. Use it when a component fails with an authentication error. ' +
+            'If it does not work, the user has to connect it again with connect_account.',
+        inputSchema: {
+            account_id: z.string().min(1).describe('The ID of the account (see list_accounts).')
+        },
+        annotations: { readOnlyHint: true, openWorldHint: true }
+    }, safeHandler(async ({ account_id }) => {
+        const { ok } = await client.testAccount(account_id);
+        return textResult(ok
+            ? { accountId: account_id, valid: true }
+            : {
+                accountId: account_id,
+                valid: false,
+                next: 'The service no longer accepts this account. Connect it again with ' +
+                    'connect_account, then assign the new account where the old one was used ' +
+                    '(get_account_flows lists those flows).'
+            });
+    }));
+
+    server.registerTool('get_account_flows', {
+        title: 'Get Account Flows',
+        description: 'List the flows that use a connected account. Check this before deleting or ' +
+            'replacing an account.',
+        inputSchema: {
+            account_id: z.string().min(1).describe('The ID of the account (see list_accounts).')
+        },
+        annotations: { readOnlyHint: true }
+    }, safeHandler(async ({ account_id }) => {
+        const flows = await client.getAccountFlows(account_id);
+        return textResult({ accountId: account_id, count: flows.length, flows });
+    }));
+
+    server.registerTool('delete_account', {
+        title: 'Delete Account',
+        description: 'Disconnect a third-party account: Appmixer deletes its stored credentials and ' +
+            'unassigns it from every component, so flows that use it stop working. This cannot be ' +
+            'undone. Check get_account_flows and confirm with the user first. The account at the ' +
+            'service itself is not affected.',
+        inputSchema: {
+            account_id: z.string().min(1).describe('The ID of the account (see list_accounts).')
+        },
+        annotations: { destructiveHint: true }
+    }, safeHandler(async ({ account_id }) => {
+        // Name the flows that just lost the account, so the user knows what to fix.
+        const flows = await client.getAccountFlows(account_id).catch(() => undefined);
+        await client.deleteAccount(account_id);
+        return textResult({
+            accountId: account_id,
+            deleted: true,
+            affectedFlows: flows
         });
     }));
 

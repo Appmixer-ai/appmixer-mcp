@@ -197,7 +197,7 @@ export function registerAuthoringTools(server: McpServer, client: AppmixerClient
         title: 'List Accounts',
         description: 'List third-party accounts (Slack, Google, …) connected by the authenticated ' +
             'Appmixer user. Components of connected apps need an account; connect a new one with ' +
-            'connect_account.',
+            'connect_account, check one with test_account.',
         inputSchema: {},
         annotations: { readOnlyHint: true }
     }, safeHandler(async () => {
@@ -205,7 +205,7 @@ export function registerAuthoringTools(server: McpServer, client: AppmixerClient
         const rows = accounts.map(account => ({
             accountId: account.accountId ?? account.id,
             service: account.service,
-            name: account.name ?? account.displayName,
+            name: account.displayName ?? account.name,
             profile: account.profileInfo
         }));
         return textResult({ count: rows.length, accounts: rows });

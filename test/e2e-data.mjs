@@ -1,0 +1,84 @@
+// Live E2E for data stores and connected accounts through the MCP server:
+// a store's whole life (create -> write -> search -> rename -> delete), and
+// read-only checks of the user's accounts. Creates nothing that outlives the
+// run: the store is deleted in `finally`, and no account is created, changed
+// or deleted. Requires APPMIXER_* env vars.
+// Usage: node test/e2e-data.mjs
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ['dist/index.js'],
+    env: { ...process.env, TOOLS: 'api' },
+    stderr: 'inherit'
+});
+const client = new Client({ name: 'e2e-data', version: '1.0.0' });
+await client.connect(transport);
+
+const call = async (name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    const text = result.content?.[0]?.text ?? '';
+    if (result.isError) throw new Error(`${name} failed: ${text}`);
+    console.log(`-- ${name}: ${text.slice(0, 160).replace(/\n/g, ' ')}`);
+    try {
+        return JSON.parse(text);
+    } catch {
+        return text;
+    }
+};
+const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+};
+
+const name = `mcp-e2e-${Date.now()}`;
+const { storeId } = await call('create_store', { name });
+assert(storeId, 'create_store returned no storeId');
+
+try {
+    await call('set_store_record', { store_id: storeId, key: 'order-1', value: { customer: 'Acme', total: 5 } });
+    await call('set_store_record', { store_id: storeId, key: 'order-2', value: { customer: 'Globex', total: 7 } });
+    await call('set_store_record', { store_id: storeId, key: 'a.b', value: { note: 'dot' } });
+
+    const all = await call('get_store_records', { store_id: storeId });
+    assert(all.total === 3 && all.returned === 3, `expected 3 records, got ${JSON.stringify(all)}`);
+
+    const byKey = await call('get_store_records', { store_id: storeId, search: 'order-2' });
+    assert(byKey.total === 1 && byKey.records[0].key === 'order-2',
+        `search by key: ${JSON.stringify(byKey)}`);
+
+    // Values match case-insensitively.
+    const byValue = await call('get_store_records', { store_id: storeId, search: 'acme' });
+    assert(byValue.total === 1 && byValue.records[0].key === 'order-1',
+        `search by value: ${JSON.stringify(byValue)}`);
+
+    // As a regex, "order.1" would match "order-1"; the search must be literal.
+    const literal = await call('get_store_records', { store_id: storeId, search: 'order.1' });
+    assert(literal.total === 0, `search must be literal, got ${JSON.stringify(literal)}`);
+
+    await call('delete_store_record', { store_id: storeId, key: 'a.b' });
+    await call('rename_store', { store_id: storeId, name: `${name}-renamed` });
+    const { stores } = await call('list_stores');
+    const renamed = stores.find(store => store.storeId === storeId);
+    assert(renamed?.name === `${name}-renamed`, `rename not visible: ${JSON.stringify(renamed)}`);
+} finally {
+    await call('delete_store', { store_id: storeId });
+}
+const { stores: after } = await call('list_stores');
+assert(!after.some(store => store.storeId === storeId), 'store still listed after delete_store');
+
+// Accounts: read-only. The CI user may have none, so these checks run only
+// when there is something to check.
+const { accounts } = await call('list_accounts');
+if (accounts.length) {
+    const accountId = accounts[0].accountId;
+    const tested = await call('test_account', { account_id: accountId });
+    assert(typeof tested.valid === 'boolean', `test_account: ${JSON.stringify(tested)}`);
+    const usage = await call('get_account_flows', { account_id: accountId });
+    assert(Array.isArray(usage.flows), `get_account_flows: ${JSON.stringify(usage)}`);
+} else {
+    console.log('-- accounts: the user has none; test_account and get_account_flows skipped');
+}
+
+await client.close();
+console.log('E2E DATA OK');

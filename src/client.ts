@@ -358,14 +358,34 @@ export class AppmixerClient {
         return this.request<{ storeId: string }>('/stores', { method: 'POST', body: { name } });
     }
 
-    getStoreRecords(storeId: string, options: { limit?: number; offset?: number } = {}) {
+    renameStore(storeId: string, name: string) {
+        return this.request(`/stores/${encodeURIComponent(storeId)}`, { method: 'PUT', body: { name } });
+    }
+
+    deleteStore(storeId: string) {
+        return this.request(`/stores/${encodeURIComponent(storeId)}`, { method: 'DELETE' });
+    }
+
+    /**
+     * `search` is matched as plain text against the key (case-sensitive) and
+     * the value (case-insensitive); core would treat it as a regex without
+     * `escapePattern`.
+     */
+    getStoreRecords(storeId: string, options: { limit?: number; offset?: number; search?: string } = {}) {
         return this.request<Record<string, unknown>[]>('/store', {
-            query: { storeId, limit: options.limit, offset: options.offset }
+            query: {
+                storeId,
+                limit: options.limit,
+                offset: options.offset,
+                ...(options.search ? { pattern: options.search, escapePattern: 'true' } : {})
+            }
         });
     }
 
-    getStoreRecordCount(storeId: string) {
-        return this.request<{ count?: number }>('/store/count', { query: { storeId } });
+    getStoreRecordCount(storeId: string, search?: string) {
+        return this.request<{ count?: number }>('/store/count', {
+            query: { storeId, ...(search ? { pattern: search, escapePattern: 'true' } : {}) }
+        });
     }
 
     /** The request body is stored as the record's value verbatim. */
@@ -458,6 +478,27 @@ export class AppmixerClient {
 
     getAuthStatus(ticket: string) {
         return this.request<AuthStatus>(`/auth/status/${encodeURIComponent(ticket)}`);
+    }
+
+    renameAccount(accountId: string, displayName: string) {
+        return this.request<Record<string, unknown>>(`/accounts/${encodeURIComponent(accountId)}`,
+            { method: 'PUT', body: { displayName } });
+    }
+
+    /** Whether at least one of the account's tokens is still accepted by the service. */
+    testAccount(accountId: string) {
+        return this.request<{ ok?: boolean }>(`/accounts/${encodeURIComponent(accountId)}/test`,
+            { method: 'POST' });
+    }
+
+    /** Revokes the account: its tokens are deleted and its components unassigned. */
+    deleteAccount(accountId: string) {
+        return this.request(`/accounts/${encodeURIComponent(accountId)}`, { method: 'DELETE' });
+    }
+
+    getAccountFlows(accountId: string) {
+        return this.request<{ flowId: string; name?: string }[]>(
+            `/accounts/${encodeURIComponent(accountId)}/flows`);
     }
 
     getAccounts() {

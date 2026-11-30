@@ -212,4 +212,70 @@ describe('account tools', () => {
         expect(resultJson(result)).toMatchObject({ status: 'declined' });
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+
+    it('rename_account and test_account call the account routes', async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ accountId: 'a1', displayName: 'Work Slack' }))
+            .mockResolvedValueOnce(jsonResponse({ ok: false }));
+        const client = await connectedClient();
+
+        const renamed = await client.callTool({ name: 'rename_account', arguments: { account_id: 'a1', name: 'Work Slack' } });
+        expect(renamed.isError).toBeFalsy();
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/accounts/a1`);
+        expect(fetchMock.mock.calls[0][1].method).toBe('PUT');
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ displayName: 'Work Slack' });
+
+        const tested = resultJson(await client.callTool({ name: 'test_account', arguments: { account_id: 'a1' } }));
+        expect(tested).toMatchObject({ accountId: 'a1', valid: false });
+        expect(tested.next).toMatch(/connect_account/);
+        expect(fetchMock.mock.calls[1][0]).toBe(`${BASE_URL}/accounts/a1/test`);
+    });
+
+    it('rename_account rejects names core would refuse', async () => {
+        const client = await connectedClient();
+        const result = await client.callTool({ name: 'rename_account', arguments: { account_id: 'a1', name: 'ab' } });
+        expect(result.isError).toBe(true);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('delete_account reports the flows that lost the account', async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse([{ flowId: 'f1', name: 'Daily report' }]))
+            .mockResolvedValueOnce(jsonResponse({ accountId: 'a1' }));
+        const client = await connectedClient();
+
+        const result = resultJson(await client.callTool({ name: 'delete_account', arguments: { account_id: 'a1' } }));
+
+        expect(result).toMatchObject({ deleted: true, affectedFlows: [{ flowId: 'f1', name: 'Daily report' }] });
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/accounts/a1/flows`);
+        expect(fetchMock.mock.calls[1][0]).toBe(`${BASE_URL}/accounts/a1`);
+        expect(fetchMock.mock.calls[1][1].method).toBe('DELETE');
+    });
+
+    it('get_store_records searches as plain text, and stores can be renamed and deleted', async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse([{ key: 'order-1', value: { total: 5 } }]))
+            .mockResolvedValueOnce(jsonResponse({ count: 1 }))
+            .mockResolvedValueOnce(jsonResponse({}))
+            .mockResolvedValueOnce(jsonResponse({}));
+        const client = await connectedClient();
+
+        const found = resultJson(await client.callTool({
+            name: 'get_store_records', arguments: { store_id: 's1', search: 'order.1' }
+        }));
+        expect(found).toMatchObject({ total: 1, returned: 1 });
+        for (const [url] of fetchMock.mock.calls.slice(0, 2)) {
+            const query = new URL(url).searchParams;
+            expect(query.get('pattern')).toBe('order.1');
+            expect(query.get('escapePattern')).toBe('true');
+        }
+
+        await client.callTool({ name: 'rename_store', arguments: { store_id: 's1', name: 'Orders' } });
+        expect(fetchMock.mock.calls[2][0]).toBe(`${BASE_URL}/stores/s1`);
+        expect(fetchMock.mock.calls[2][1].method).toBe('PUT');
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ name: 'Orders' });
+
+        await client.callTool({ name: 'delete_store', arguments: { store_id: 's1' } });
+        expect(fetchMock.mock.calls[3][1].method).toBe('DELETE');
+    });
 });
