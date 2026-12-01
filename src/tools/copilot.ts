@@ -53,10 +53,16 @@ export interface BuildOutcome {
 
 /** Fold a turn's SSE events into its outcome. */
 export function outcomeFromEvents(threadId: string, events: CopilotEvent[], ended: boolean): BuildOutcome {
-    const reply = events
-        .filter(e => e.event === 'text-delta')
-        .map(e => String((e.data as { content?: unknown }).content ?? ''))
-        .join('');
+    // Copilot writes in stretches between its tool calls; keep them apart as paragraphs.
+    const paragraphs: string[] = [''];
+    for (const e of events) {
+        if (e.event === 'text-delta') {
+            paragraphs[paragraphs.length - 1] += String((e.data as { content?: unknown }).content ?? '');
+        } else if (e.event === 'tool-call' && paragraphs[paragraphs.length - 1].trim()) {
+            paragraphs.push('');
+        }
+    }
+    const reply = paragraphs.map(p => p.trim()).filter(Boolean).join('\n\n');
     const flowResult = [...events].reverse().find(e => e.event === 'flow-result')?.data as Record<string, unknown> | undefined;
     const last = events[events.length - 1];
     let status: BuildOutcome['status'] = 'running';
