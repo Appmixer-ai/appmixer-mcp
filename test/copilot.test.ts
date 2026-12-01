@@ -47,6 +47,7 @@ describe('build_flow', () => {
     it('streams a Copilot turn and reports the reply and what it did to the flow', async () => {
         fetchMock.mockResolvedValueOnce(new Response(sse([
             ['connected', { threadId: 't1', runId: 'r1' }],
+            ['text-delta', { content: 'I\'ll build it.' }],
             ['tool-call', { name: 'getApps', status: 'started' }],
             ['tool-result', { name: 'getApps', status: 'complete' }],
             ['text-delta', { content: 'Built the ' }],
@@ -68,7 +69,7 @@ describe('build_flow', () => {
         expect(result).toMatchObject({
             threadId: 't1',
             status: 'done',
-            reply: 'Built the flow.',
+            reply: 'I\'ll build it.\n\nBuilt the flow.',
             flow: {
                 flowId: 'f1',
                 saved: true,
