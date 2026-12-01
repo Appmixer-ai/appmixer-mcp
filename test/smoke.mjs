@@ -39,7 +39,7 @@ if (tenant.coreSupported !== true) throw new Error(`Unsupported or unknown core 
 // Start an account connection without finishing it: proves the ticket and
 // auth-url routes answer as connect_account expects. Nothing is created; the
 // ticket expires on its own.
-const apps = await client.callTool({ name: 'list_apps', arguments: {} });
+const apps = await client.callTool({ name: 'list_apps', arguments: { search: 'slack' } });
 if (apps.isError) throw new Error(`list_apps failed: ${text(apps)}`);
 if (JSON.parse(text(apps)).apps.some(app => app.name === 'appmixer.slack')) {
     const started = await client.callTool({ name: 'connect_account', arguments: { type: 'appmixer.slack' } });

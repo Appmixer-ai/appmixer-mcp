@@ -34,20 +34,26 @@ export function registerAuthoringTools(server: McpServer, client: AppmixerClient
         description: 'List apps (connectors) available on this Appmixer tenant, e.g. "appmixer.utils", ' +
             '"appmixer.slack". To build a flow with them, use build_flow.',
         inputSchema: {
-            category: z.string().optional().describe('Filter by category, e.g. "applications" or "utilities".')
+            search: z.string().optional().describe('Text in the app\'s name, label or description, e.g. "slack".'),
+            category: z.string().optional().describe('Filter by category, e.g. "applications" or "utilities".'),
+            limit: z.number().int().min(1).max(200).default(50),
+            offset: z.number().int().min(0).default(0)
         },
         annotations: { readOnlyHint: true }
-    }, safeHandler(async ({ category }) => {
+    }, safeHandler(async ({ search, category, limit, offset }) => {
         const apps = await client.getApps();
-        const rows = Object.values(apps)
+        const needle = search?.toLowerCase();
+        const matching = Object.values(apps)
             .filter(app => !category || app.category === category)
-            .map(app => ({
-                name: app.name,
-                label: app.label,
-                category: app.category,
-                description: app.description ? truncate(app.description, 120) : undefined
-            }));
-        return textResult({ count: rows.length, apps: rows });
+            .filter(app => !needle || [app.name, app.label, app.description]
+                .some(text => typeof text === 'string' && text.toLowerCase().includes(needle)));
+        const rows = matching.slice(offset, offset + limit).map(app => ({
+            name: app.name,
+            label: app.label,
+            category: app.category,
+            description: app.description ? truncate(app.description, 80) : undefined
+        }));
+        return textResult({ total: matching.length, returned: rows.length, offset, apps: rows });
     }));
 
     server.registerTool('list_accounts', {

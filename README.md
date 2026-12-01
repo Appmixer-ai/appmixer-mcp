@@ -172,7 +172,7 @@ settings); without it, flows cannot be built through this server.
 | `build_flow` | write | Create a flow, or change one (`flow_id`), from a plain-language request. Returns Copilot's reply, what it still needs from the user, warnings and the restore point. |
 | `get_build` | read | The outcome of a request that was still running when `build_flow` returned. |
 | `stop_build` | write | Stop a running request. |
-| `list_apps` | read | Apps/connectors available on the tenant. |
+| `list_apps` | read | Apps/connectors available on the tenant, searchable and paged. |
 | `validate_flow` | read | Server-side validation with per-component errors. |
 | `test_flow` | write | Dry-run one component + its downstream graph with sample input, without starting the flow. |
 
