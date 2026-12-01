@@ -1,10 +1,12 @@
+import { DEFAULT_TOOLS, parseToolsets, type Toolset } from './toolsets.js';
+
 export interface Config {
     baseUrl: string;
     accessToken?: string;
     username?: string;
     password?: string;
-    /** Enabled tool groups: 'api', 'mcpgateway'. */
-    tools: Set<string>;
+    /** Enabled toolsets, aliases expanded (see src/toolsets.ts). */
+    tools: Set<Toolset>;
 }
 
 export class ConfigError extends Error {}
@@ -110,12 +112,12 @@ export function loadConfig(
             'Either APPMIXER_ACCESS_TOKEN or APPMIXER_USERNAME + APPMIXER_PASSWORD must be set.');
     }
 
-    const tools = new Set(
-        (envValue(env.TOOLS) || 'api,mcpgateway')
-            .split(',')
-            .map(t => t.trim().toLowerCase())
-            .filter(Boolean)
-    );
+    let tools: Set<Toolset>;
+    try {
+        tools = parseToolsets(envValue(env.TOOLS) || DEFAULT_TOOLS);
+    } catch (err) {
+        throw new ConfigError((err as Error).message);
+    }
 
     return { baseUrl, accessToken, username, password, tools };
 }

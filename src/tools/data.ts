@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AppmixerClient } from '../client.js';
-import { safeHandler, textResult, truncate } from '../format.js';
+import { MAX_RESULT_CHARS, safeHandler, textResult, truncate } from '../format.js';
 
 /**
  * Tools for the data a flow works with rather than the flow itself: data
@@ -32,20 +32,51 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
         return textResult(await client.createStore(name));
     }));
 
+    server.registerTool('rename_store', {
+        title: 'Rename Data Store',
+        description: 'Rename a data store. Its ID does not change, so flows that use it keep working.',
+        inputSchema: {
+            store_id: z.string().min(1).describe('The ID of the store (see list_stores).'),
+            name: z.string().min(1).describe('The new name.')
+        },
+        annotations: { destructiveHint: false, idempotentHint: true }
+    }, safeHandler(async ({ store_id, name }) => {
+        await client.renameStore(store_id, name);
+        return textResult(`Store ${store_id} renamed to "${name}".`);
+    }));
+
+    server.registerTool('delete_store', {
+        title: 'Delete Data Store',
+        description: 'Delete a data store with all its records. This cannot be undone, and flows ' +
+            'that read or write the store will fail. Confirm with the user first, telling them how ' +
+            'many records it holds (get_store_records returns `total`).',
+        inputSchema: {
+            store_id: z.string().min(1).describe('The ID of the store (see list_stores).')
+        },
+        annotations: { destructiveHint: true }
+    }, safeHandler(async ({ store_id }) => {
+        await client.deleteStore(store_id);
+        return textResult(`Store ${store_id} deleted with all its records.`);
+    }));
+
     server.registerTool('get_store_records', {
         title: 'Get Data Store Records',
         description: 'Read records of a data store: their keys, values and timestamps. Use it to ' +
-            'see what a flow has stored, or to check the data a flow is about to read.',
+            'see what a flow has stored, or to check the data a flow is about to read. `search` ' +
+            'finds records by text in the key, or in the value when the value is plain text.',
         inputSchema: {
             store_id: z.string().min(1).describe('The ID of the store (see list_stores).'),
+            search: z.string().min(1).optional().describe('Plain text to look for. Matches keys ' +
+                '(case-sensitive) and text values (case-insensitive); values that are objects are ' +
+                'not searched. `total` then counts the matches.'),
             limit: z.number().int().min(1).max(100).default(20),
             offset: z.number().int().min(0).default(0)
         },
         annotations: { readOnlyHint: true }
-    }, safeHandler(async ({ store_id, limit, offset }) => {
+    }, safeHandler(async ({ store_id, search, limit, offset }) => {
         const [records, total] = await Promise.all([
-            client.getStoreRecords(store_id, { limit, offset }),
-            client.getStoreRecordCount(store_id).catch(() => ({ count: undefined }))
+            client.getStoreRecords(store_id, { limit, offset, search }),
+            client.getStoreRecordCount(store_id, search).catch(() => ({ count: undefined }))
         ]);
         const rows = records.map(record => ({
             key: record.key,
@@ -83,6 +114,28 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
         return textResult(`Record "${key}" deleted from store ${store_id}.`);
     }));
 
+    server.registerTool('export_store', {
+        title: 'Export Store',
+        description: 'Export all records of a data store as JSON or CSV. Returns the content, or ' +
+            'with save_to_files saves it to the user\'s file storage and returns the fileId (for a ' +
+            'flow to send or import, or for the user to download in Studio).',
+        inputSchema: {
+            store_id: z.string().min(1).describe('The ID of the store (see list_stores).'),
+            format: z.enum(['json', 'csv']).default('csv'),
+            save_to_files: z.boolean().default(false)
+        },
+        annotations: { destructiveHint: false }
+    }, safeHandler(async ({ store_id, format, save_to_files }) => {
+        const { data } = await client.exportStore(store_id, format);
+        if (save_to_files) {
+            const filename = `store-${store_id}-${new Date().toISOString().slice(0, 10)}.${format}`;
+            const file = await client.uploadFile(filename, data, format === 'csv' ? 'text/csv' : 'application/json');
+            const metadata = (file.metadata ?? {}) as Record<string, unknown>;
+            return textResult({ fileId: file.fileId ?? metadata.fileId, filename, bytes: data.length });
+        }
+        return textResult(truncate(data.toString('utf8'), MAX_RESULT_CHARS - 100));
+    }));
+
     // ---- Flow versions --------------------------------------------------
 
     server.registerTool('list_flow_versions', {
@@ -110,8 +163,7 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
     server.registerTool('create_flow_version', {
         title: 'Create Flow Version',
         description: 'Snapshot the current state of a flow so it can be restored later. Take one ' +
-            'before rewriting a flow you did not build — update_flow replaces the descriptor and ' +
-            'there is no undo otherwise.',
+            'before a risky change to a flow you did not build. (build_flow snapshots on its own.)',
         inputSchema: {
             id: z.string().min(1).describe('The ID of the flow.'),
             label: z.string().max(255).optional().describe('Label for the snapshot, e.g. "before adding Slack step".')
@@ -135,6 +187,55 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
         return textResult(await client.restoreFlowVersion(id, version_id));
     }));
 
+    server.registerTool('get_flow_version', {
+        title: 'Get Flow Version',
+        description: 'Show a saved version of a flow and how it differs from the flow now: ' +
+            'components added, removed or changed since. Use it to pick a version before ' +
+            'restore_flow_version.',
+        inputSchema: {
+            id: z.string().min(1).describe('The ID of the flow.'),
+            version_id: z.string().min(1).describe('The ID of the version (see list_flow_versions).'),
+            include_descriptor: z.boolean().default(false).describe('Also return the version\'s full descriptor.')
+        },
+        annotations: { readOnlyHint: true }
+    }, safeHandler(async ({ id, version_id, include_descriptor }) => {
+        const [version, flow] = await Promise.all([client.getFlowVersion(id, version_id), client.getFlow(id)]);
+        const descriptor = (version.flow ?? {}) as Record<string, unknown>;
+        return textResult({
+            versionId: version.versionId,
+            versionNumber: version.versionNumber,
+            type: version.type,
+            label: version.label,
+            created: version.btime,
+            changesSinceVersion: diffDescriptors(descriptor, (flow.flow ?? {}) as Record<string, unknown>),
+            descriptor: include_descriptor ? descriptor : undefined
+        });
+    }));
+
+    server.registerTool('label_flow_version', {
+        title: 'Label Flow Version',
+        description: 'Give a saved version of a flow a label, e.g. "working before the CRM change".',
+        inputSchema: {
+            id: z.string().min(1).describe('The ID of the flow.'),
+            version_id: z.string().min(1),
+            label: z.string().min(1).max(255)
+        },
+        annotations: { destructiveHint: false, idempotentHint: true }
+    }, safeHandler(async ({ id, version_id, label }) =>
+        textResult(await client.labelFlowVersion(id, version_id, label))));
+
+    server.registerTool('delete_flow_version', {
+        title: 'Delete Flow Version',
+        description: 'Delete a saved version of a flow; the flow itself is not changed. It can no ' +
+            'longer be restored. Confirm with the user first.',
+        inputSchema: {
+            id: z.string().min(1).describe('The ID of the flow.'),
+            version_id: z.string().min(1)
+        },
+        annotations: { destructiveHint: true }
+    }, safeHandler(async ({ id, version_id }) =>
+        textResult(await client.deleteFlowVersion(id, version_id))));
+
     server.registerTool('clone_flow', {
         title: 'Clone Flow',
         description: 'Copy a flow, including its components and wiring. The copy is created ' +
@@ -144,55 +245,44 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
             id: z.string().min(1).describe('The ID of the flow to copy.'),
             prefix: z.string().optional().describe('Prefix for the copy\'s name, e.g. "Copy of ".'),
             connect_accounts: z.boolean().default(false)
-                .describe('Carry the original\'s connected accounts over to the copy.')
+                .describe('Carry the original\'s connected accounts over to the copy.'),
+            version_id: z.string().min(1).optional()
+                .describe('Copy this saved version of the flow instead of its current state.')
         },
         annotations: { destructiveHint: false }
-    }, safeHandler(async ({ id, prefix, connect_accounts }) => {
+    }, safeHandler(async ({ id, prefix, connect_accounts, version_id }) => {
         const body: Record<string, unknown> = {};
         if (prefix !== undefined) body.prefix = prefix;
         if (connect_accounts) body.connectAccounts = true;
         // The API answers with { cloneId }; report it as a flow ID so the
         // caller can use it with the flow tools without translating.
-        const result = await client.cloneFlow(id, body) as { cloneId?: string; flowId?: string };
+        const result = (version_id
+            ? await client.cloneFlowVersion(id, version_id, body)
+            : await client.cloneFlow(id, body)) as { cloneId?: string; flowId?: string };
         return textResult({
             flowId: result.cloneId ?? result.flowId,
-            clonedFrom: id
+            clonedFrom: id,
+            fromVersion: version_id
         });
     }));
 
-    // ---- Modifier catalogue ---------------------------------------------
+}
 
-    server.registerTool('list_modifiers', {
-        title: 'List Modifiers',
-        description: 'List the modifier functions available on this tenant — the `g_*` functions ' +
-            'usable in a transform\'s `functions` array (g_length, g_jsonPath, g_formatDate …). ' +
-            'Check here instead of assuming a function exists.',
-        inputSchema: {
-            category: z.string().optional()
-                .describe('Filter by category, e.g. "text", "list", "date", "number", "object".'),
-            search: z.string().optional().describe('Filter by name or description substring.')
-        },
-        annotations: { readOnlyHint: true }
-    }, safeHandler(async ({ category, search }) => {
-        const catalogue = await client.getModifiers();
-        const needle = search?.toLowerCase();
-        const rows = Object.entries(catalogue.modifiers || {})
-            .map(([name, entry]) => ({
-                name,
-                label: entry.label,
-                categories: entry.category,
-                description: typeof entry.description === 'string'
-                    ? truncate(entry.description, 200) : entry.description
-            }))
-            .filter(row => !category
-                || (Array.isArray(row.categories) && row.categories.includes(category)))
-            .filter(row => !needle
-                || row.name.toLowerCase().includes(needle)
-                || String(row.description ?? '').toLowerCase().includes(needle));
-        return textResult({
-            count: rows.length,
-            categories: Object.keys(catalogue.categories || {}),
-            modifiers: rows
-        });
-    }));
+/** Which components a flow gained, lost or changed going from `before` to `after` (layout ignored). */
+export function diffDescriptors(before: Record<string, unknown>, after: Record<string, unknown>) {
+    const comparable = (component: unknown) => {
+        if (!component || typeof component !== 'object') return JSON.stringify(component);
+        const { x: _x, y: _y, ...rest } = component as Record<string, unknown>;
+        return JSON.stringify(rest);
+    };
+    const label = (id: string, component: unknown) => {
+        const c = (component ?? {}) as Record<string, unknown>;
+        return { componentId: id, type: c.type, label: c.label };
+    };
+    const added = Object.keys(after).filter(id => !(id in before)).map(id => label(id, after[id]));
+    const removed = Object.keys(before).filter(id => !(id in after)).map(id => label(id, before[id]));
+    const changed = Object.keys(before)
+        .filter(id => id in after && comparable(before[id]) !== comparable(after[id]))
+        .map(id => label(id, after[id]));
+    return { identical: !added.length && !removed.length && !changed.length, added, removed, changed };
 }

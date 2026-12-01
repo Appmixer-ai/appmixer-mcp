@@ -6,19 +6,72 @@
 > Updated 2026-10-14: the connectors PR behind the MCP Gateway tools merged
 > and the module is deployed on a dev instance, so the gateway can finally be
 > tested live. Nothing else moved.
+> Updated 2026-10-19: v2.0.0 is published on npm. What is left is the
+> customer documentation, one live test that has never run, and the platform
+> work claude.ai needs.
+> Updated 2026-10-27: the customer documentation is live at
+> <https://docs.appmixer.com/getting-started/appmixer-mcp-server>
+> (docs#157 merged) and the gateway suite has had its first green live run.
+> What is left is the MCPB directory submission and the platform work.
+> Updated 2026-11-03: the team agreed on direction; see "Direction" below.
+> Updated 2026-12-01: point 3 is done (release/2.1.0). Point 2, phase 1: flow
+> authoring now goes only through Appmixer Copilot (`build_flow`); the
+> server's own descriptor authoring is gone. Phase 2, a Copilot toolkit API in
+> core, is proposed in [`copilot-toolkit-api.md`](copilot-toolkit-api.md) and
+> waits for a discussion with the core team.
+
+## Direction (internal discussion, 2026-11-03)
+
+1. **Get into the claude.ai connector directory**: finish OAuth sign-in and
+   hosting on the tenant ([appmixer-core#4910](https://github.com/Appmixer-ai/appmixer-core/issues/4910),
+   [appmixer-core#4911](https://github.com/Appmixer-ai/appmixer-core/issues/4911)).
+2. **Look into building flow authoring on the Appmixer Copilot**: put a
+   proper API in front of the Copilot and have appmixer-mcp only consume it,
+   so authoring behaves the same from Studio and from MCP.
+3. **Goal for now: run the whole tenant from appmixer-mcp**, without the user
+   having to open Studio or the Backoffice.
+4. **Look into creating connectors from appmixer-mcp.** Today this is done
+   with appmixer-skills, following
+   <https://docs.appmixer.com/getting-started/connector-with-an-agent>.
+
+**Priority order** (set the same day): 3, then 2, then 4; point 1 runs on the
+platform team's side in parallel.
+
+**Core compatibility** (decided 2026-11-04): the minimum supported
+appmixer-core is **6.5**; older lines are not officially supported. No
+hand-kept compatibility matrix: the server reads the tenant's version from
+`GET /` (`version`, no auth needed) and detects what the tenant offers at
+runtime, hiding or clearly failing tools whose endpoint or module is missing,
+as the gateway tools already do on a 404. Tools that need a newer core carry
+a minimum version in code, and the README table is generated from it. Whether
+appmixer-mcp moves into core instead of a separate container is still open
+(the architect's call); runtime detection is needed either way, because local
+installs (`npx`, MCPB) connect to tenants of any version. The connectors
+modules (`appmixer.ai.mcptools`) are versioned separately and detected the
+same way. Every route the point-3 plan relies on (account connection via
+`/auth/ticket`, files, URL aliases, user OAuth configs, group context) is
+already in 6.5.0; only knowledge bases are newer (on core `dev`, unreleased).
+
+**Not pursued for now:** MCP as something our customers build for their own
+clients and users (Cyclr's MCP PaaS model). We do not see the added value in
+what Cyclr does. Background: the Cyclr research and the product framing docs
+on claude.ai (<https://claude.ai/artifact/RHFjj85srMfcymC4LYjwQr>,
+<https://claude.ai/artifact/4xLuqcJ3CxKvtgy98GY93z>).
 
 ## The short version
 
-v2 is feature-complete and verified, and it is waiting on people, not on
-code. Everything lives on one branch behind one pull request that has not
-been reviewed yet. Nothing is published, so no user can benefit from any of
-it until that PR merges and v2 goes to npm.
+v2 is released. `appmixer-mcp@2.0.0` went to npm on 2026-10-19 with
+provenance, and the `.mcpb` desktop bundle is attached to the GitHub release.
+Three things are left: the customer documentation, the one live test that has
+never actually run, and the platform work that claude.ai connectors need.
 
 ## What exists
 
-**Branch `feat/v2-core`** on the fork `petrolivka/appmixer-mcp`, 23 commits
-ahead of the upstream `main` (which is still the v1 code), CI green on every
-push including the live suites.
+**Merged into the upstream `main`** as `a02ab48` on 2026-10-16 — PR #5, 26
+commits from the fork branch `feat/v2-core`, merged by David Durman — with CI
+green on every push including the live suites. Since 2026-10-19 it is also
+what `npx appmixer-mcp` installs: `appmixer-mcp@2.0.0` is the `latest` tag on
+npm, published with SLSA provenance by `release.yml`.
 
 The server is a TypeScript rewrite on the current MCP SDK with **37 tools**
 in three families — operating flows, authoring them, and the data around
@@ -36,14 +89,36 @@ eval tasks scoring real agents — 14/14 on both Sonnet and Haiku.
 
 | Item | Where | Waiting on |
 |---|---|---|
-| Code review and merge | [appmixer-mcp#5](https://github.com/Appmixer-ai/appmixer-mcp/pull/5) — open, 23 commits, 0 reviews | a reviewer |
-| npm release of v2 | after the merge: `npm version <level>` and push the tag; `release.yml` does the rest | the merge |
-| Customer documentation | [appmixer-docs-gitbook#157](https://github.com/Appmixer-ai/appmixer-docs-gitbook/pull/157) — draft, base `6.5` | the npm release (the page describes v2; today `npx appmixer-mcp` still installs 1.0.8) |
-| MCP Gateway tools, live | [appmixer-connectors#1117](https://github.com/Appmixer-ai/appmixer-connectors/pull/1117) — **merged 2026-09-21** into `dev`; the module runs on `api-dev-automated-00001.dev.appmixer.ai` | the CI secrets being repointed at that instance (decided 2026-10-14) and a gateway lifecycle suite being written |
-| claude.ai connector support | [`phase-3b-platform.md`](phase-3b-platform.md) | the platform team (OAuth bridge, personal access tokens) |
+| Code review and merge | [appmixer-mcp#5](https://github.com/Appmixer-ai/appmixer-mcp/pull/5) — **merged 2026-10-16** as `a02ab48` | done |
+| npm release of v2 | **published 2026-10-19** — `appmixer-mcp@2.0.0`, tag `v2.0.0`, `.mcpb` attached to the release | done |
+| Customer documentation | [appmixer-docs-gitbook#157](https://github.com/Appmixer-ai/appmixer-docs-gitbook/pull/157) — **merged**, live at [docs.appmixer.com/getting-started/appmixer-mcp-server](https://docs.appmixer.com/getting-started/appmixer-mcp-server) | done |
+| MCP Gateway tools, live | [appmixer-connectors#1117](https://github.com/Appmixer-ai/appmixer-connectors/pull/1117) — **merged 2026-09-21** into `dev`; the module runs on `api-dev-automated-00001.dev.appmixer.ai` | done — `test/e2e-gateway.mjs` passed live in CI on 2026-10-21 (run 39558808082) |
+| claude.ai connector support | filed 2026-10-27 as [appmixer-core#4910](https://github.com/Appmixer-ai/appmixer-core/issues/4910) (MCP endpoint on every tenant) and [appmixer-core#4911](https://github.com/Appmixer-ai/appmixer-core/issues/4911) (OAuth sign-in with the user's Appmixer identity); background in [`phase-3b-platform.md`](phase-3b-platform.md) | the platform team, which also decides how the endpoint is deployed; these two are the only gates, revocable tokens are debt, not a gate |
 
-The platform items have the longest lead time. Filing them as tickets now
-means they can run in parallel with everything else.
+The platform items have the longest lead time. The two gates are filed as
+tickets, so they can run in parallel with everything else; the other
+platform items (revocable tokens, ACL) are not filed yet.
+
+### How a release is cut
+
+Releases are cut locally and published by `release.yml`; the README's
+"Releasing" section is the reference. In short: `npm run release`
+(commit-and-tag-version) picks the bump from the conventional commits since
+the last tag, bumps every file listed in `.versionrc.json`, writes the
+changelog and tags; `git push --follow-tags origin main` then runs the
+workflow, which builds, tests, publishes to npm through **trusted publishing
+(OIDC, no npm token)** and attaches the `.mcpb` bundle to a GitHub release.
+Never `npm publish` by hand.
+
+2.0.0 went out that way on 2026-10-19: tag pushed by Vladimir Talas, npm
+`latest` now 2.0.0 with SLSA provenance, and a 256,589-byte bundle on the
+release — byte-identical in size to the local build.
+
+One constraint worth remembering: we have `pull` access only on
+`Appmixer-ai/appmixer-mcp` and are not among the npm package's owners
+(martin, daviddurman, vladimir.talas, martinkrcmar), so we cannot cut a
+release ourselves. Someone with push does it, which is a one-command job but
+needs asking.
 
 ### Where the module is deployed
 
@@ -101,16 +176,18 @@ against, so the findings there need re-checking against the final code:
 
 ## Picking it back up
 
-1. **Release first.** Merge #5, tag a release, confirm the workflow published
-   to npm and attached the `.mcpb` to the GitHub release, then take
-   docs#157 out of draft and ask for review.
-2. **Test the gateway live** — possible today against
-   `api-dev-automated-00001.dev.appmixer.ai`. Build a flow with an
-   MCPGateway component there, run the stdio and HTTP smoke suites with
-   `TOOLS=api,mcpgateway`, add the gateway lifecycle (start/stop flow →
-   `tools/list_changed`) to the e2e suite, and bring
-   `docs/mcptools-endpoints.md` in line with the merged code. The CI secrets
-   move to the dev instance as part of this step.
+1. **MCPB directory submission.** The customer documentation is live
+   (docs#157 merged), so every criterion in
+   [`gaps-and-roadmap.md`](gaps-and-roadmap.md) is met except test
+   credentials for the reviewer. That route to claude.ai waits on nothing in
+   core.
+2. **Bring `docs/mcptools-endpoints.md` in line with the merged code.** The
+   gateway lifecycle suite (`test/e2e-gateway.mjs`) now passes live against
+   `api-dev-automated-00001.dev.appmixer.ai`. Its first run found that
+   `appmixer.utils.controls.MockValue` is a private component, so the
+   gateway silently drops it for users without the `private` scope; the
+   suite now picks a visible component, and the module bug is drafted but
+   not filed.
 3. **Then let usage steer.** The most useful input so far came from actually
    using the thing — a hand-written "order triage" brief exposed three gaps
    in one afternoon that no amount of desk review had found. Once the team
@@ -123,10 +200,9 @@ against, so the findings there need re-checking against the final code:
 
 ## Things worth remembering
 
-- **`src/guide.ts` and `src/version.ts` are generated.** Edit
-  `docs/flow-authoring-guide.md` and `package.json` instead, then
-  `npm run gen:guide` / `npm run build`.
-- **Run the evals after touching the guide, tool descriptions or output
+- **`src/version.ts` is generated.** Edit `package.json` instead, then
+  `npm run build`.
+- **Run the evals after touching the authoring tools, tool descriptions or output
   formats.** They are the only regression test for the parts unit tests
   cannot see, and they cost real tokens, so they are not in CI.
 - **Probe the API before trusting a field name.** Three separate times a

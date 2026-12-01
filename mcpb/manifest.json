@@ -5,7 +5,7 @@
     "display_name": "Appmixer",
     "version": "2.0.0",
     "description": "Build, run and observe Appmixer automation flows from your MCP client.",
-    "long_description": "Connects your Appmixer tenant to an MCP client. List, start, stop and troubleshoot flows; inspect execution logs; send app events. Build new automations from a natural-language brief: the server ships an Appmixer flow authoring guide, exposes the connector and component catalogue, validates flows server-side and can dry-run a component before the flow is started. Flows containing a running \"MCP Gateway\" component contribute their own tools to the session.\n\nRequires an Appmixer tenant and a user account. Prefer an access token over a username and password; a dedicated non-admin user keeps the token's reach limited.",
+    "long_description": "Connects your Appmixer tenant to an MCP client. List, start, stop and troubleshoot flows; inspect execution logs; send app events. Build and change automations from a natural-language brief through Appmixer Copilot (it must be enabled on the tenant), then dry-run a component before the flow is started. Flows containing a running \"MCP Gateway\" component contribute their own tools to the session.\n\nRequires an Appmixer tenant and a user account. Prefer an access token over a username and password; a dedicated non-admin user keeps the token's reach limited.",
     "author": {
         "name": "Appmixer",
         "url": "https://www.appmixer.com"
@@ -72,7 +72,7 @@
         "tools": {
             "type": "string",
             "title": "Enabled tool groups",
-            "description": "Comma-separated: \"api\" for flow and authoring tools, \"mcpgateway\" for tools published by MCP Gateway components in your flows.",
+            "description": "Comma-separated toolsets: flows, authoring, accounts, data, insights, integrations, mcpgateway (tools published by MCP Gateway components in your flows), admin (tenant administration; needs an admin user). \"api\" is the first six, \"all\" everything.",
             "default": "api,mcpgateway",
             "required": false
         }
@@ -100,8 +100,8 @@
             "description": "Stop a running flow."
         },
         {
-            "name": "create_flow",
-            "description": "Create a new flow from a flow descriptor."
+            "name": "build_flow",
+            "description": "Create or change a flow from a plain-language request, built by Appmixer Copilot."
         },
         {
             "name": "validate_flow",
@@ -112,8 +112,8 @@
             "description": "Dry-run a component with sample input."
         },
         {
-            "name": "get_components",
-            "description": "Inspect connector components, their ports and fields."
+            "name": "list_apps",
+            "description": "List the connectors available on the tenant."
         },
         {
             "name": "send_app_event",

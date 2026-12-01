@@ -126,10 +126,10 @@ because a specific tool beats an agent improvising against a generic one.
 
 The number is still worth watching. If it becomes a problem, the fix is not a
 generic `execute_action` tool (the directory review rejects those) but finer
-`TOOLS` groups, so a client can register only what it needs: `flows` for
-operating existing automations, `authoring` for building them, `data` for
-stores and versions, `mcpgateway` for flow-published tools. The plumbing for
-this already exists — `TOOLS` splits `api` from `mcpgateway` today.
+`TOOLS` groups, so a client can register only what it needs. **Done
+2026-11-30** (`src/toolsets.ts`): `flows`, `authoring`, `accounts`, `data`,
+`insights` and `mcpgateway`, with `api` kept as an alias for the first five so
+existing configurations behave as before.
 
 ### Known and accepted
 
@@ -243,7 +243,7 @@ deliberate security review.
 | Actionable errors, validated inputs | ✅ |
 | Reasonably sized responses | ✅ |
 | First-party API ownership | ✅ (Appmixer's own API) |
-| Public documentation | ⏳ docs PR #157, merges after the npm release |
+| Public documentation | ✅ [docs.appmixer.com/getting-started/appmixer-mcp-server](https://docs.appmixer.com/getting-started/appmixer-mcp-server) |
 | Test credentials for review | ⏳ to be prepared at submission |
 | MCPB open source | ✅ MIT |
 | Remote connector auth (OAuth) | ❌ blocked on phase 3b |

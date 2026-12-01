@@ -1,5 +1,5 @@
 // LLM eval runner: measures how well an LLM agent builds Appmixer flows
-// through this MCP server, task by task. For each task it spawns
+// through this MCP server (build_flow, i.e. Appmixer Copilot), task by task. For each task it spawns
 // `claude -p` with the server mounted via --mcp-config, then scores the
 // created flow objectively via the Appmixer API (existence, validity,
 // expected components, first-try validity, tool-call efficiency).
@@ -181,12 +181,12 @@ async function scoreTask(task, marker, agent, fixture) {
     if (!score.valid) score.notes.push(`Validation errors: ${JSON.stringify(validation.errors).slice(0, 300)}`);
     // Connected-service components cannot validate before their account is bound,
     // and binding needs the flow to exist — so one corrective round is structural
-    // rather than a modelling mistake (see the guide's account section).
+    // rather than a modelling mistake (Copilot reports it as a follow-up).
     score.bindingRoundExpected = Boolean(task.accountBindingRequired);
-    // "First try" = no corrective round. Editing a flow spends one update_flow on
-    // the change itself, so only a second one counts as a correction.
-    const updates = agent.toolCalls.update_flow || 0;
-    score.validFirstTry = score.valid && updates <= (fixture ? 1 : 0);
+    // "First try" = the flow came out of one Copilot request: a second build_flow
+    // in the thread is a correction (or an answer to a question Copilot had to ask).
+    const builds = agent.toolCalls.build_flow || 0;
+    score.validFirstTry = score.valid && builds <= 1;
 
     const missing = (task.expectComponents || []).filter(want => !types.some(t => t.includes(want)));
     const anyOk = !task.expectAnyComponent

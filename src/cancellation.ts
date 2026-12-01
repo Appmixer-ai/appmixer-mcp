@@ -29,3 +29,17 @@ export function withTimeout(timeoutMs: number): { signal: AbortSignal; done: () 
     const signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal;
     return { signal, done: () => clearTimeout(timer) };
 }
+
+/** Resolve after `ms`, or early when the tool call is cancelled. */
+export function pause(ms: number): Promise<void> {
+    const signal = currentCallSignal();
+    return new Promise(resolve => {
+        const timer = setTimeout(done, ms);
+        function done() {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', done);
+            resolve();
+        }
+        signal?.addEventListener('abort', done, { once: true });
+    });
+}
