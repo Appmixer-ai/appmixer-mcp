@@ -8,10 +8,10 @@
 ## Where phase 1 leaves us
 
 Since 2.1.0, appmixer-mcp authors flows only through Copilot. `build_flow` sends the
-request to `POST /copilot/chat`, reads the turn's Server-Sent Events, and returns
+request to `POST /system-plugins/copilot/chat`, reads the turn's Server-Sent Events, and returns
 Copilot's reply and its `flow-result`. `get_build` reads a turn that outlived the call
-from `GET /copilot/conversations/{threadId}`, and `stop_build` calls
-`POST /copilot/chat/{threadId}/stop`. The server's own descriptor authoring is gone:
+from `GET /system-plugins/copilot/conversations/{threadId}`, and `stop_build` calls
+`POST /system-plugins/copilot/chat/{threadId}/stop`. The server's own descriptor authoring is gone:
 the guide, `create_flow`, `update_flow`, the component and variable lookups and the
 modifier tools.
 
@@ -63,16 +63,16 @@ notation, one validation and one save.
 
 | Endpoint | What it does | Copilot today |
 |---|---|---|
-| `GET /copilot/toolkit/guide` | The notation and authoring rules for this core version (the relevant part of `system-prompt.md`) | system prompt |
-| `GET /copilot/toolkit/catalog/apps` | Apps the user may use | `getApps` |
-| `GET /copilot/toolkit/catalog/components?app=&kind=trigger\|action` | An app's components | `getComponentTriggers`, `getComponentActions`, `getUtility*` |
-| `POST /copilot/toolkit/catalog/details` `{types[], include: [parameters, ports, outputs]}` | Detail of chosen components | `getParameters`, `getPorts`, `getOutputVariables` |
-| `GET /copilot/toolkit/flows/{id}/notation` | An existing flow as notation, with its aliases | `renderFlowNotation` |
-| `GET /copilot/toolkit/flows/{id}/variables` | Variables available per component, in notation | `getFlowVariables` |
-| `POST /copilot/toolkit/flows` `{name, notation}` | Create a flow through the save pipeline | `saveFlow` |
-| `PUT /copilot/toolkit/flows/{id}` `{notation}` | Replace a flow through the save pipeline | `saveFlow` |
-| `POST /copilot/toolkit/flows/{id}/edit` `{ops[]}` | Targeted edits: insert, remove, rename, replace | `editFlow` |
-| `POST /copilot/toolkit/modifiers/test` | Evaluate a `${…}` expression against sample data | `testModifiers` |
+| `GET /system-plugins/copilot/toolkit/guide` | The notation and authoring rules for this core version (the relevant part of `system-prompt.md`) | system prompt |
+| `GET /system-plugins/copilot/toolkit/catalog/apps` | Apps the user may use | `getApps` |
+| `GET /system-plugins/copilot/toolkit/catalog/components?app=&kind=trigger\|action` | An app's components | `getComponentTriggers`, `getComponentActions`, `getUtility*` |
+| `POST /system-plugins/copilot/toolkit/catalog/details` `{types[], include: [parameters, ports, outputs]}` | Detail of chosen components | `getParameters`, `getPorts`, `getOutputVariables` |
+| `GET /system-plugins/copilot/toolkit/flows/{id}/notation` | An existing flow as notation, with its aliases | `renderFlowNotation` |
+| `GET /system-plugins/copilot/toolkit/flows/{id}/variables` | Variables available per component, in notation | `getFlowVariables` |
+| `POST /system-plugins/copilot/toolkit/flows` `{name, notation}` | Create a flow through the save pipeline | `saveFlow` |
+| `PUT /system-plugins/copilot/toolkit/flows/{id}` `{notation}` | Replace a flow through the save pipeline | `saveFlow` |
+| `POST /system-plugins/copilot/toolkit/flows/{id}/edit` `{ops[]}` | Targeted edits: insert, remove, rename, replace | `editFlow` |
+| `POST /system-plugins/copilot/toolkit/modifiers/test` | Evaluate a `${…}` expression against sample data | `testModifiers` |
 
 The save routes answer with today's `flow-result` shape:
 - `flowId`;
@@ -102,7 +102,7 @@ The logic exists; it is wrapped as AI SDK `tool()` objects bound to a per-reques
 2. **Make the alias state outlive one request.** The notation maps aliases to component
    IDs in `BuildState.aliases`. Across REST calls, aliases have to be derived from the
    stored flow (stable per component) rather than held in memory.
-3. **Register the routes** next to the existing `/copilot/*` ones. They are gated by
+3. **Register the routes** next to the existing `/system-plugins/copilot/*` ones. They are gated by
    `copilot.enabledScopes` but need **no LLM key**, so the toolkit works on tenants that
    never configure a model.
 4. **Version the contract.** The guide and the notation grammar must be readable by
@@ -120,8 +120,8 @@ The logic exists; it is wrapped as AI SDK `tool()` objects bound to a per-reques
   
   `test_flow` and `validate_flow` stay.
 - **Capability detection** decides the path per tenant:
-  - the toolkit when `GET /copilot/toolkit/guide` answers;
-  - otherwise `build_flow` over `/copilot/chat` (phase 1);
+  - the toolkit when `GET /system-plugins/copilot/toolkit/guide` answers;
+  - otherwise `build_flow` over `/system-plugins/copilot/chat` (phase 1);
   - otherwise no authoring.
   
   This follows the compatibility policy in `status.md`: version and features are

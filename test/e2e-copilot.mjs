@@ -49,7 +49,7 @@ const token = process.env.APPMIXER_ACCESS_TOKEN || await (async () => {
     if (!auth.ok) throw new Error(`Tenant auth failed: ${auth.status}`);
     return (await auth.json()).token;
 })();
-const enabled = await fetch(`${BASE}/copilot/enabled`, { headers: { Authorization: `Bearer ${token}` } });
+const enabled = await fetch(`${BASE}/system-plugins/copilot/enabled`, { headers: { Authorization: `Bearer ${token}` } });
 if (enabled.status === 404 || !(await enabled.json()).enabled) {
     console.log(`E2E COPILOT SKIPPED: Copilot is not enabled for this user (HTTP ${enabled.status}).`);
     await client.close();
