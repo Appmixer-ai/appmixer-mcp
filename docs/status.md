@@ -14,6 +14,11 @@
 > (docs#157 merged) and the gateway suite has had its first green live run.
 > What is left is the MCPB directory submission and the platform work.
 > Updated 2026-11-03: the team agreed on direction; see "Direction" below.
+> Updated 2026-12-01: point 3 is done (release/2.1.0). Point 2, phase 1: flow
+> authoring now goes only through Appmixer Copilot (`build_flow`); the
+> server's own descriptor authoring is gone. Phase 2, a Copilot toolkit API in
+> core, is proposed in [`copilot-toolkit-api.md`](copilot-toolkit-api.md) and
+> waits for a discussion with the core team.
 
 ## Direction (internal discussion, 2026-11-03)
 
@@ -195,10 +200,9 @@ against, so the findings there need re-checking against the final code:
 
 ## Things worth remembering
 
-- **`src/guide.ts` and `src/version.ts` are generated.** Edit
-  `docs/flow-authoring-guide.md` and `package.json` instead, then
-  `npm run gen:guide` / `npm run build`.
-- **Run the evals after touching the guide, tool descriptions or output
+- **`src/version.ts` is generated.** Edit `package.json` instead, then
+  `npm run build`.
+- **Run the evals after touching the authoring tools, tool descriptions or output
   formats.** They are the only regression test for the parts unit tests
   cannot see, and they cost real tokens, so they are not in CI.
 - **Probe the API before trusting a field name.** Three separate times a

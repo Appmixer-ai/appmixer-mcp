@@ -112,7 +112,7 @@ watches flows can run with `TOOLS=flows,insights`. Sizes as measured from
 | Toolset | Tools | ≈ Tokens |
 |---|---|---|
 | `flows` | 20 | 3,200 |
-| `authoring` | 11 | 3,000 |
+| `authoring` | 6 | 1,200 |
 | `accounts` | 11 | 2,000 |
 | `data` | 12 | 1,800 |
 | `insights` | 9 | 1,700 |
@@ -160,21 +160,27 @@ Run and watch existing automations.
 
 ### Authoring (`TOOLS=authoring`)
 
-Build and change flows.
+Build and change flows through **Appmixer Copilot**, the assistant in Studio.
+The model describes the flow in plain language; Copilot picks the components,
+wires and configures them and saves the flow, with the same validation as in
+Studio. Changing an existing flow first saves a version to return to. Copilot
+must be configured on the tenant and enabled for the user (Backoffice, Copilot
+settings); without it, flows cannot be built through this server.
 
 | Tool | Kind | Description |
 |---|---|---|
-| `get_flow_authoring_guide` | read | The complete guide to writing flow descriptor JSON (also exposed as the MCP resource `appmixer://guides/flow-authoring`). |
-| `list_apps` | read | Apps/connectors available on the tenant. |
-| `get_components` | read | Component summaries per app, or the full manifest of one component (ports, input fields, output variables). |
-| `create_flow` | write | Create a flow from a descriptor; validates automatically. |
-| `update_flow` | write | Replace a flow's descriptor/name; re-validates. |
+| `build_flow` | write | Create a flow, or change one (`flow_id`), from a plain-language request. Returns Copilot's reply, what it still needs from the user, warnings and the restore point. |
+| `get_build` | read | The outcome of a request that was still running when `build_flow` returned. |
+| `stop_build` | write | Stop a running request. |
+| `list_apps` | read | Apps/connectors available on the tenant, searchable and paged. |
 | `validate_flow` | read | Server-side validation with per-component errors. |
-| `get_flow_variables` | read | Exact `$.<componentId>.<port>.<field>` variable paths (with leaf fields) available to each component. |
 | `test_flow` | write | Dry-run one component + its downstream graph with sample input, without starting the flow. |
-| `get_component_options` | read | Resolve dynamic inspector/output-port options (channel pickers, sheet lists, generated variables) at runtime. |
-| `list_modifiers` | read | The `g_*` modifier catalogue of this tenant, filterable. |
-| `try_modifier` | read | Evaluate a field's template and modifier chain against sample data. |
+
+Copilot keeps the conversation as a thread: answers to its questions and
+further changes go to `build_flow` with the same `thread_id`, and the thread
+shows up in the flow's Copilot panel in Studio. A request can take minutes;
+`build_flow` waits up to `wait_seconds` (sending progress notifications) and
+otherwise returns `status: "running"` for `get_build` to pick up.
 
 ### Accounts (`TOOLS=accounts`)
 
@@ -227,8 +233,8 @@ Find out what a flow did and why it failed.
 
 ### Integrations (`TOOLS=integrations`)
 
-Integrations the tenant offers its users: a draft (edited with the flow and
-authoring tools like any flow), the published template, and the instances users
+Integrations the tenant offers its users: a draft (changed with `build_flow`
+and the flow tools like any flow), the published template, and the instances users
 activate. Publishing a draft is still done in Studio.
 
 | Tool | Kind | Description |
@@ -238,9 +244,9 @@ activate. Publishing a draft is still done in Studio.
 | `delete_integration` | destructive | Delete the draft, the template and every instance. |
 | `get_integration_task` | read | Progress of a running update or delete. |
 
-The intended authoring loop: read the guide → discover components → `create_flow`
-→ fix `validate_flow` errors via `update_flow` → check paths with
-`get_flow_variables` → dry-run with `test_flow` → `start_flow`.
+The intended authoring loop: `build_flow` → relay Copilot's questions and pass
+the answers back in the same thread → connect accounts it asks for
+(`connect_account`) → dry-run with `test_flow` → `start_flow`.
 
 All tools ship proper MCP annotations (`readOnlyHint`, `destructiveHint`), so
 well-behaved clients auto-allow reads and always confirm destructive calls.
@@ -294,12 +300,12 @@ npm run dev         # run from sources (tsx)
 
 # Live tests against a real tenant:
 APPMIXER_BASE_URL=... APPMIXER_USERNAME=... APPMIXER_PASSWORD=... node test/smoke.mjs
-APPMIXER_BASE_URL=... APPMIXER_USERNAME=... APPMIXER_PASSWORD=... node test/e2e-authoring.mjs
+APPMIXER_BASE_URL=... APPMIXER_USERNAME=... APPMIXER_PASSWORD=... node test/e2e-flows.mjs
+# Building through Copilot — skips when Copilot is not enabled; costs two Copilot turns:
+APPMIXER_BASE_URL=... APPMIXER_USERNAME=... APPMIXER_PASSWORD=... node test/e2e-copilot.mjs
 # Gateway lifecycle — needs the appmixer.ai.mcptools module; skips without it:
 APPMIXER_BASE_URL=... APPMIXER_USERNAME=... APPMIXER_PASSWORD=... node test/e2e-gateway.mjs
 
-# After editing docs/flow-authoring-guide.md, regenerate the embedded copy:
-npm run gen:guide
 ```
 
 ### LLM evals
@@ -317,7 +323,7 @@ node evals/run.mjs --model haiku   # different model
 node evals/run.mjs --only condition-branching --keep
 ```
 
-Run it before releases or after changing the authoring guide, tool descriptions
+Run it before releases or after changing the authoring tools' descriptions
 or output formats — it is the regression test for the parts of this server that
 unit tests cannot cover.
 
@@ -347,7 +353,7 @@ git push --follow-tags origin main # the v* tag runs .github/workflows/release.y
 Customer-facing documentation: <https://docs.appmixer.com/getting-started/appmixer-mcp-server>.
 
 - [`docs/status.md`](docs/status.md) — where the work stands and what it is waiting on
-- [`docs/flow-authoring-guide.md`](docs/flow-authoring-guide.md) — the flow descriptor format (embedded in the server)
+- [`docs/copilot-toolkit-api.md`](docs/copilot-toolkit-api.md) — proposal for phase 2: a Copilot toolkit API in core (to discuss with the core team)
 - [`docs/mcptools-endpoints.md`](docs/mcptools-endpoints.md) — the MCP Gateway module's endpoints and known issues
 - [`docs/phase-3b-platform.md`](docs/phase-3b-platform.md) — work that depends on the Appmixer platform team
 - [`docs/tenant-coverage.md`](docs/tenant-coverage.md) — what it takes to run a whole tenant from MCP

@@ -78,8 +78,8 @@ export function registerIntegrationTools(server: McpServer, client: AppmixerClie
         description: 'List the tenant\'s integrations (flows offered to users in the Integrations ' +
             'marketplace): drafts the author edits, published templates, or the instances users ' +
             'activated. Give template_id to list the instances of one template. Drafts and ' +
-            'templates are edited and published in Studio; get_flow, update_flow and the other ' +
-            'flow tools work on a draft like on any flow.',
+            'templates are published in Studio; build_flow and the other flow tools work on a ' +
+            'draft like on any flow.',
         inputSchema: {
             kind: z.enum(['templates', 'drafts', 'instances']).default('templates'),
             template_id: z.string().min(1).optional().describe('Only instances of this template.'),

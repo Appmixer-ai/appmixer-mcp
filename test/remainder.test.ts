@@ -4,7 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createAppmixerServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
 import { AppmixerClient } from '../src/client.js';
-import { diffDescriptors, nestByPath } from '../src/tools/data.js';
+import { diffDescriptors } from '../src/tools/data.js';
 import { expiredJwt, futureJwt, jsonResponse } from './helpers.js';
 
 const BASE_URL = 'https://api.tenant.appmixer.cloud';
@@ -42,10 +42,6 @@ describe('helpers', () => {
         expect(diffDescriptors({ a: { x: 1 } }, { a: { x: 2 } }).identical).toBe(true);
     });
 
-    it('nests sample values by variable path', () => {
-        expect(nestByPath({ '$.c1.out.email': 'a@b.test', '$.c1.out.n': 2 }))
-            .toEqual({ $: { c1: { out: { email: 'a@b.test', n: 2 } } } });
-    });
 });
 
 describe('group context', () => {
@@ -178,26 +174,6 @@ describe('remaining tenant tools', () => {
         expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/store/download/s1?format=csv`);
         expect(fetchMock.mock.calls[1][0]).toBe(`${BASE_URL}/files`);
         expect(result).toMatchObject({ fileId: 'file1', bytes: 14 });
-    });
-
-    it('try_modifier sends the sample data nested by path', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ result: 'HELLO' }));
-        const client = await connectedClient();
-
-        const result = json(await client.callTool({
-            name: 'try_modifier',
-            arguments: {
-                flow_id: 'f1',
-                template: '{{{u1}}}',
-                modifiers: { u1: { variable: '$.c1.out.text', functions: [{ name: 'g_uppercase' }] } },
-                sample: { '$.c1.out.text': 'hello' }
-            }
-        }));
-
-        const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-        expect(body.data).toEqual({ $: { c1: { out: { text: 'hello' } } } });
-        expect(body.context).toEqual({ flowId: 'f1' });
-        expect(result).toEqual({ result: 'HELLO' });
     });
 
     it('clone_flow copies a saved version when given one', async () => {

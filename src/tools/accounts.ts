@@ -133,16 +133,20 @@ export function registerAccountTools(server: McpServer, client: AppmixerClient):
     server.registerTool('get_tenant_info', {
         title: 'Get Tenant Info',
         description: 'Describe the Appmixer tenant this server talks to: its appmixer-core version, ' +
-            'tenant ID and Studio URL, the version of this MCP server and whether the core version ' +
-            'is supported. Use it when a tool fails in a way that suggests a missing endpoint, or ' +
+            'tenant ID and Studio URL, the version of this MCP server, whether the core version ' +
+            'is supported and whether Appmixer Copilot (needed by build_flow) is available. Use it when a tool fails in a way that suggests a missing endpoint, or ' +
             'when the user asks which tenant they are connected to.',
         inputSchema: {},
         annotations: { readOnlyHint: true }
     }, safeHandler(async () => {
-        const info = await client.getTenantInfo();
+        const [info, copilot] = await Promise.all([
+            client.getTenantInfo(),
+            client.isCopilotEnabled().catch(() => 'unknown (the check failed)')
+        ]);
         return textResult({
             apiUrl: client.baseUrl,
             ...info,
+            copilotEnabled: copilot,
             mcpServerVersion: VERSION,
             minSupportedCoreVersion: MIN_CORE_VERSION,
             coreSupported: supportsCore(info.version) ?? 'unknown (the tenant did not report a version)',
@@ -232,7 +236,7 @@ export function registerAccountTools(server: McpServer, client: AppmixerClient):
             'component_id to have the new account assigned to it automatically.',
         inputSchema: {
             type: z.string().min(1).describe('Component type the account is for, e.g. ' +
-                '"appmixer.slack.list.SendChannelMessage" (see get_flow or get_components). A prefix ' +
+                '"appmixer.slack.list.SendChannelMessage" (see get_flow). A prefix ' +
                 'such as "appmixer.slack" also works but requests the permissions of every component ' +
                 'of that app.'),
             component_id: z.string().min(1).optional().describe('ID of a component in a flow; the ' +

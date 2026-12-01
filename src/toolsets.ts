@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
  * follow what people do, not where the code lives:
  *
  * - flows: run and watch existing automations, versions, webhooks
- * - authoring: build and change flows
+ * - authoring: build and change flows through Appmixer Copilot
  * - accounts: connect and manage third-party accounts
  * - data: data stores and files
  * - insights: runs, logs, failed messages, usage
@@ -58,17 +58,12 @@ export const TOOL_TOOLSET: Record<string, Toolset | 'core'> = {
     set_url_alias: 'flows',
     delete_url_alias: 'flows',
 
-    get_flow_authoring_guide: 'authoring',
+    build_flow: 'authoring',
+    get_build: 'authoring',
+    stop_build: 'authoring',
     list_apps: 'authoring',
-    get_components: 'authoring',
-    create_flow: 'authoring',
-    update_flow: 'authoring',
     validate_flow: 'authoring',
-    get_flow_variables: 'authoring',
     test_flow: 'authoring',
-    get_component_options: 'authoring',
-    list_modifiers: 'authoring',
-    try_modifier: 'authoring',
 
     list_accounts: 'accounts',
     get_flow_accounts: 'accounts',

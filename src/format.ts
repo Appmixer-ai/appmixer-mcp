@@ -23,6 +23,13 @@ export interface HandlerExtra {
     signal?: AbortSignal;
     /** Lets a server-to-client request (elicitation) travel on this call's stream over HTTP. */
     requestId?: string | number;
+    /** The call's metadata; a client that wants progress notifications sets progressToken. */
+    _meta?: { progressToken?: string | number };
+    /** Sends a notification tied to this call (progress). */
+    sendNotification?: (notification: {
+        method: 'notifications/progress';
+        params: { progressToken: string | number; progress: number; total?: number; message?: string };
+    }) => Promise<void>;
 }
 
 /**
