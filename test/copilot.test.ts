@@ -63,7 +63,7 @@ describe('build_flow', () => {
             { onprogress: p => progress.push(p) }));
 
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe(`${BASE_URL}/copilot/chat`);
+        expect(url).toBe(`${BASE_URL}/system-plugins/copilot/chat`);
         expect(JSON.parse(init.body)).toEqual({ message: 'Post a daily digest', threadId: 't1', flowId: 'f1' });
         expect(result).toMatchObject({
             threadId: 't1',
@@ -153,7 +153,7 @@ describe('build_flow', () => {
 
         const result = json(await client.callTool({ name: 'get_build', arguments: { thread_id: 't1' } }));
 
-        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/copilot/conversations/t1`);
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/system-plugins/copilot/conversations/t1`);
         expect(result).toMatchObject({ status: 'done', reply: 'Done.', flow: { flowId: 'f1' } });
     });
 
@@ -177,7 +177,7 @@ describe('build_flow', () => {
 
         await client.callTool({ name: 'stop_build', arguments: { thread_id: 't1' } });
 
-        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/copilot/chat/t1/stop`);
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/system-plugins/copilot/chat/t1/stop`);
         expect(fetchMock.mock.calls[0][1].method).toBe('POST');
     });
 

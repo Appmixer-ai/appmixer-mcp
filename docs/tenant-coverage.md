@@ -31,7 +31,7 @@ Legend: ✅ covered · 🟡 partly · ❌ missing.
 
 | Area | Routes | Today | Gap |
 |---|---|---|---|
-| Flows: CRUD, start/stop, clone, validate, test | `/flows…` | ✅ creating and changing through Copilot (`build_flow`, `/copilot/chat`) | — |
+| Flows: CRUD, start/stop, clone, validate, test | `/flows…` | ✅ creating and changing through Copilot (`build_flow`, `/system-plugins/copilot/chat`) | — |
 | Flow versions | `/flows/{id}/versions…` | ✅ list, create, restore, get (with the changes since), label, delete, clone (`clone_flow` with `version_id`) | — |
 | Flow runs and status | `/logs` grouped by `correlationId`, `/coordinator/status` | ✅ `list_flow_runs`, `get_flow_status` | core has no runs endpoint; `list_flow_runs` groups the latest log records by `correlationId`, so older runs can be missing |
 | Logs | `/logs`, `/logs/{index}/{id}` | ✅ `get_flow_logs` (newest first, per run, errors only, paging), `get_log` | logs across flows, not only per flow |

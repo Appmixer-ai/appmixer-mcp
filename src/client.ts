@@ -759,7 +759,7 @@ export class AppmixerClient {
     /** Whether Copilot is configured on the tenant and enabled for this user's scope. */
     async isCopilotEnabled(): Promise<boolean> {
         try {
-            const { enabled } = await this.request<{ enabled?: boolean }>('/copilot/enabled');
+            const { enabled } = await this.request<{ enabled?: boolean }>('/system-plugins/copilot/enabled');
             return enabled === true;
         } catch (err) {
             // No Copilot plugin on this core.
@@ -769,7 +769,7 @@ export class AppmixerClient {
     }
 
     /**
-     * One Copilot turn (POST /copilot/chat), read as Server-Sent Events until
+     * One Copilot turn (POST /system-plugins/copilot/chat), read as Server-Sent Events until
      * the turn ends or `waitMs` passes. Leaving early is safe: core finishes
      * the turn on its own and keeps the outcome in the conversation
      * (getCopilotConversation). `onEvent` sees each event as it arrives.
@@ -796,7 +796,7 @@ export class AppmixerClient {
         onEvent: (event: CopilotEvent) => void
     ): Promise<{ events: CopilotEvent[]; ended: boolean }> {
         const token = await this.ensureToken();
-        const url = `${this.config.baseUrl}/copilot/chat`;
+        const url = `${this.config.baseUrl}/system-plugins/copilot/chat`;
         const { signal, done: clearTimer } = withTimeout(waitMs);
         const events: CopilotEvent[] = [];
         let ended = false;
@@ -857,12 +857,12 @@ export class AppmixerClient {
 
     /** A Copilot thread: its messages and the state of its latest turn. */
     getCopilotConversation(threadId: string) {
-        return this.request<CopilotConversation>(`/copilot/conversations/${encodeURIComponent(threadId)}`);
+        return this.request<CopilotConversation>(`/system-plugins/copilot/conversations/${encodeURIComponent(threadId)}`);
     }
 
     /** Ask the running turn of a thread to stop; it stops at its next checkpoint. */
     stopCopilotRun(threadId: string) {
-        return this.request<{ status?: string }>(`/copilot/chat/${encodeURIComponent(threadId)}/stop`,
+        return this.request<{ status?: string }>(`/system-plugins/copilot/chat/${encodeURIComponent(threadId)}/stop`,
             { method: 'POST' });
     }
 
