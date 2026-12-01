@@ -3,6 +3,7 @@ import type { Config } from './config.js';
 import { AppmixerClient } from './client.js';
 import { registerApiTools } from './tools/api.js';
 import { registerAuthoringTools } from './tools/authoring.js';
+import { registerCopilotTools } from './tools/copilot.js';
 import { registerDataTools } from './tools/data.js';
 import { registerAccountTools } from './tools/accounts.js';
 import { registerRunTools } from './tools/runs.js';
@@ -13,7 +14,6 @@ import { registerContextTools } from './tools/context.js';
 import { registerWebhookTools } from './tools/webhooks.js';
 import { compatibilityWarning } from './tenant.js';
 import { GatewayManager, type Logger } from './tools/gateway.js';
-import { FLOW_AUTHORING_GUIDE } from './guide.js';
 import { VERSION } from './version.js';
 import { scopedServer, type Toolset } from './toolsets.js';
 
@@ -28,12 +28,11 @@ switch_context moved the session into a user group's shared space.`],
 - get_flow without include_descriptor lists the flow's components and their IDs
   (needed by trigger_component); request the full descriptor only when you need
   the wiring details.`],
-    ['authoring', `- To BUILD or MODIFY a flow: read get_flow_authoring_guide first, discover exact
-  component types/ports/fields with list_apps + get_components, then create_flow,
-  fix errors reported by validate_flow via update_flow, and finally start_flow.
-  Never guess component types, port names or output variable paths — after
-  creating the flow, get_flow_variables returns the exact variable paths and
-  test_flow lets you dry-run a component with sample input before starting.`],
+    ['authoring', `- To BUILD or CHANGE a flow, call build_flow with what the flow should do (and
+  flow_id to change an existing one). Appmixer Copilot builds and saves it, as in
+  Studio. Relay its reply and followUpQuestions to the user and pass their answer
+  back with the same thread_id. Do not edit flow descriptors yourself. Before
+  start_flow, test_flow can dry-run a component with sample input.`],
     ['accounts', `- Components of third-party apps need a connected account: check with
   get_flow_accounts; if none fits, call connect_account (never ask for keys or
   passwords in chat). If it returns a url, the user has not seen it: show it,
@@ -80,6 +79,7 @@ export function createAppmixerServer(config: Config, log: Logger): AppmixerMcpSe
     const tools = scopedServer(server, config.tools);
     registerApiTools(tools, client);
     registerAuthoringTools(tools, client);
+    registerCopilotTools(tools, client);
     registerDataTools(tools, client);
     registerAccountTools(tools, client);
     registerRunTools(tools, client);
@@ -88,20 +88,6 @@ export function createAppmixerServer(config: Config, log: Logger): AppmixerMcpSe
     registerWebhookTools(tools, client);
     registerContextTools(tools, client);
     registerAdminTools(tools, client);
-    if (config.tools.has('authoring')) {
-        server.registerResource(
-            'flow-authoring-guide',
-            'appmixer://guides/flow-authoring',
-            {
-                title: 'Appmixer Flow Authoring Guide',
-                description: 'How to write a valid Appmixer flow descriptor JSON.',
-                mimeType: 'text/markdown'
-            },
-            async (uri) => ({
-                contents: [{ uri: uri.href, mimeType: 'text/markdown', text: FLOW_AUTHORING_GUIDE }]
-            })
-        );
-    }
 
     let gatewayManager: GatewayManager | undefined;
     if (config.tools.has('mcpgateway')) {

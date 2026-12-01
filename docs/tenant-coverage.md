@@ -31,7 +31,7 @@ Legend: ✅ covered · 🟡 partly · ❌ missing.
 
 | Area | Routes | Today | Gap |
 |---|---|---|---|
-| Flows: CRUD, start/stop, clone, validate, test | `/flows…` | ✅ | — |
+| Flows: CRUD, start/stop, clone, validate, test | `/flows…` | ✅ creating and changing through Copilot (`build_flow`, `/copilot/chat`) | — |
 | Flow versions | `/flows/{id}/versions…` | ✅ list, create, restore, get (with the changes since), label, delete, clone (`clone_flow` with `version_id`) | — |
 | Flow runs and status | `/logs` grouped by `correlationId`, `/coordinator/status` | ✅ `list_flow_runs`, `get_flow_status` | core has no runs endpoint; `list_flow_runs` groups the latest log records by `correlationId`, so older runs can be missing |
 | Logs | `/logs`, `/logs/{index}/{id}` | ✅ `get_flow_logs` (newest first, per run, errors only, paging), `get_log` | logs across flows, not only per flow |
@@ -43,7 +43,7 @@ Legend: ✅ covered · 🟡 partly · ❌ missing.
 | Webhook URLs, URL aliases | `/triggers/{id}/url`, `/url-aliases…` | ✅ trigger URL; `list_url_aliases`, `set_url_alias` (create or repoint), `delete_url_alias` | — |
 | Integrations (templates and instances) | `/integrations…`, `/flows` filtered by type | 🟡 `list_integrations` (drafts, templates, instances of a template), `update_integration_instances`, `delete_integration`, `get_integration_task` | publishing a draft (draft → template with wizard and shared accounts) is Studio client code with no API of its own; core endpoint needed. `update-integration-instances` reads its options from `req.pre.query`, which is never set, so `inProgressData`/`validate` sent by Studio are ignored |
 | Insights charts and telemetry | `/charts…`, `/telemetry…` | 🟡 `get_usage` | charts are UI-only and can wait |
-| Modifiers | `/modifiers`, `/modifiers/transform` | ✅ `list_modifiers`, `try_modifier` | — |
+| Modifiers | `/modifiers`, `/modifiers/transform` | ➖ Copilot writes modifiers (`build_flow`) | — |
 | Custom OAuth app per user | `/user-service-config…` | 🟡 `list_oauth_apps`, `delete_oauth_app`, `connect_account` with `oauth_app` | adding one needs the client secret, so it stays in Studio (secrets never go through the chat) |
 | Knowledge bases | `/knowledgebases…` | ❌ | CRUD, ingest, retrieve |
 | Automation Hub | `/automation-hub…` | ❌ | settings and analytics |
@@ -109,8 +109,8 @@ Charts and thumbnails stay UI-only.
 - **Size.** Closing all of this adds roughly 50–70 tools. Two toolsets help; beyond that,
   consider grouping CRUD into fewer tools with an `action` argument, and measure `tools/list`
   as we go (37 API tools are ~6.8k tokens today).
-- **Overlap with point 2.** If authoring moves onto a Copilot API, the authoring tools change,
-  but none of the gaps above do: they are plain resource management.
+- **Overlap with point 2.** Authoring moved onto Copilot (2026-12-01): the authoring tools
+  changed, none of the gaps above did, since they are plain resource management.
 - **Admin over OAuth.** A token issued through appmixer-core#4911 carries the user's scopes,
   admin included. Whether an admin should be able to grant a connector admin rights, or the
   connector should be user-scope only unless explicitly allowed, belongs in that issue's design.

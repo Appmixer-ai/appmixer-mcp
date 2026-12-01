@@ -9,6 +9,7 @@
 // suite skips instead of failing — see docs/status.md for which instance has it.
 //
 // Usage: node test/e2e-gateway.mjs
+import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -193,13 +194,18 @@ const dumpDiagnostics = async (id) => {
 // to: a modifier reading `modelDefinedParameter` makes the field a tool
 // parameter, a literal lambda value makes it a static value the caller cannot
 // set. Mirrors the module's own E2E flow.
+// Component IDs must be UUIDs; the tenant does not mint them.
+const GATEWAY = randomUUID();
+const ECHO = randomUUID();
+const GREET = randomUUID();
+
 const toolTransform = (modelDefined) => ({
     in: {
-        gateway: {
+        [GATEWAY]: {
             tool: {
                 type: 'json2new',
                 modifiers: modelDefined
-                    ? { [toolComponent.field]: { param: { variable: '$.gateway.tool.modelDefinedParameter', functions: [] } } }
+                    ? { [toolComponent.field]: { param: { variable: `$.${GATEWAY}.tool.modelDefinedParameter`, functions: [] } } }
                     : {},
                 lambda: { [toolComponent.field]: modelDefined ? '{{{param}}}' : toolComponent.staticInput }
             }
@@ -208,24 +214,24 @@ const toolTransform = (modelDefined) => ({
 });
 
 const flow = {
-    gateway: {
+    [GATEWAY]: {
         type: 'appmixer.ai.mcptools.MCPGateway',
         label: 'Gateway',
         source: {},
         config: {},
         x: 300, y: 200
     },
-    echo: {
+    [ECHO]: {
         type: toolComponent.type,
         label: ECHO_LABEL,
-        source: { in: { gateway: ['tool'] } },
+        source: { in: { [GATEWAY]: ['tool'] } },
         config: { transform: toolTransform(true) },
         x: 200, y: 400
     },
-    greet: {
+    [GREET]: {
         type: toolComponent.type,
         label: GREET_LABEL,
-        source: { in: { gateway: ['tool'] } },
+        source: { in: { [GATEWAY]: ['tool'] } },
         config: { transform: toolTransform(false) },
         x: 500, y: 400
     }
@@ -238,19 +244,19 @@ if (endingWith(baseline, `_${ECHO_LABEL}`).length) {
 
 let flowId;
 try {
-    const created = JSON.parse(await call('create_flow', {
-        name: `mcp-e2e-gateway-${Date.now()}`,
-        flow
-    }));
-    // create_flow reports an unknown component type as a plain error result.
-    if (created.error) throw new Error(`create_flow rejected the descriptor: ${created.error}`);
-    flowId = created.flowId;
-    // Validation is covered by e2e-authoring and golden-flows; here it is only
-    // a diagnostic, so a validator that does not model the 'tool' port cannot
+    // The fixture is a fixed descriptor, so it goes straight to the REST API:
+    // flows are built through Copilot (build_flow), which is not what this suite tests.
+    const res = await fetch(`${BASE}/flows`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: `mcp-e2e-gateway-${Date.now()}`, flow })
+    });
+    if (!res.ok) throw new Error(`Creating the gateway flow failed: HTTP ${res.status} ${await res.text()}`);
+    flowId = (await res.json()).flowId;
+    // Only a diagnostic: a validator that does not model the 'tool' port must not
     // fail the lifecycle test. A descriptor broken for real fails below anyway.
-    if (created.validation?.valid !== true) {
-        console.warn(`!! flow did not validate: ${JSON.stringify(created.validation)}`);
-    }
+    const validation = JSON.parse(await call('validate_flow', { id: flowId }));
+    if (validation.valid !== true) console.warn(`!! flow did not validate: ${JSON.stringify(validation)}`);
 
     const changesBeforeStart = listChanged;
     await call('start_flow', { id: flowId });

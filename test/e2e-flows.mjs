@@ -1,7 +1,9 @@
-// Live E2E: drives the full flow-authoring cycle through the MCP server
-// against a real tenant: create -> validate -> start -> app event -> logs ->
-// stop -> delete. Requires APPMIXER_* env vars.
-// Usage: node test/e2e-authoring.mjs
+// Live E2E: the life of a flow through the MCP server against a real tenant:
+// validate -> dry-run -> start -> app event -> runs and logs -> versions ->
+// URL alias -> stop -> delete. The fixture flow is created through the REST API:
+// building flows is Copilot's job (build_flow, see e2e-copilot.mjs).
+// Requires APPMIXER_* env vars.
+// Usage: node test/e2e-flows.mjs
 import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -12,7 +14,7 @@ const transport = new StdioClientTransport({
     env: { ...process.env, TOOLS: 'api' },
     stderr: 'inherit'
 });
-const client = new Client({ name: 'e2e-authoring', version: '1.0.0' });
+const client = new Client({ name: 'e2e-flows', version: '1.0.0' });
 await client.connect(transport);
 
 const call = async (name, args = {}, { allowError = false } = {}) => {
@@ -28,9 +30,18 @@ const trigger = randomUUID();
 const action = randomUUID();
 const modifier = randomUUID();
 
-// Discovery must work before authoring.
+const BASE = process.env.APPMIXER_BASE_URL;
+const token = process.env.APPMIXER_ACCESS_TOKEN || await (async () => {
+    const auth = await fetch(`${BASE}/user/auth`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: process.env.APPMIXER_USERNAME, password: process.env.APPMIXER_PASSWORD })
+    });
+    if (!auth.ok) throw new Error(`Tenant auth failed: ${auth.status}`);
+    return (await auth.json()).token;
+})();
+
 await call('list_apps', { category: 'utilities' });
-await call('get_components', { app: 'appmixer.utils', component: 'appmixer.utils.controls.SetVariable' });
 
 const flow = {
     [trigger]: {
@@ -72,11 +83,25 @@ let versionId;
 let cloneId;
 let aliasId;
 try {
-    const created = await call('create_flow', { name: `mcp-e2e-authoring-${Date.now()}`, flow });
-    flowId = JSON.parse(created).flowId;
+    const res = await fetch(`${BASE}/flows`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: `mcp-e2e-flows-${Date.now()}`, flow })
+    });
+    if (!res.ok) throw new Error(`Creating the fixture flow failed: HTTP ${res.status} ${await res.text()}`);
+    flowId = (await res.json()).flowId;
 
     const validation = JSON.parse(await call('validate_flow', { id: flowId }));
     if (validation.valid !== true) throw new Error(`Flow expected valid, got: ${JSON.stringify(validation)}`);
+
+    // Dry-run the action with sample input before starting.
+    const test = JSON.parse(await call('test_flow', {
+        id: flowId,
+        component_id: action,
+        input_data: { in: { variables: { ADD: [{ name: 'msg', type: 'text', text: 'direct' }] } } },
+        timeout_seconds: 30
+    }));
+    if (test.status !== 'completed') throw new Error(`test_flow status: ${test.status}`);
 
     await call('start_flow', { id: flowId });
     const status = JSON.parse(await call('get_flow_status', { id: flowId }));
@@ -115,16 +140,6 @@ try {
     const tenantUsage = JSON.parse(await call('get_usage'));
     if (!tenantUsage.runningFlows) throw new Error(`get_usage: ${JSON.stringify(tenantUsage)}`);
 
-    // try_modifier: the field's own template and modifiers against a sample.
-    const tried = JSON.parse(await call('try_modifier', {
-        flow_id: flowId,
-        component_id: action,
-        template: `{{{${modifier}}}}`,
-        modifiers: { [modifier]: { variable: `$.${trigger}.out.data.msg`, functions: [] } },
-        sample: { [`$.${trigger}.out.data.msg`]: 'sampled' }
-    }));
-    if (tried.result !== 'sampled' || tried.errors) throw new Error(`try_modifier: ${JSON.stringify(tried)}`);
-
     // Versions: snapshot -> compare -> label -> clone from it -> delete.
     const snapshot = JSON.parse(await call('create_flow_version', { id: flowId, label: 'e2e' }));
     versionId = snapshot.versionId;
@@ -150,7 +165,7 @@ try {
     await call('delete_url_alias', { alias_id: aliasId });
     aliasId = undefined;
 
-    console.log('E2E AUTHORING OK');
+    console.log('E2E FLOWS OK');
 } finally {
     if (aliasId) await call('delete_url_alias', { alias_id: aliasId }, { allowError: true });
     if (cloneId) await call('delete_flow', { id: cloneId }, { allowError: true });

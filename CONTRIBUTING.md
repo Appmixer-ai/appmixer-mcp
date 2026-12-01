@@ -15,15 +15,14 @@ Live suites need a test tenant (`APPMIXER_BASE_URL`, `APPMIXER_USERNAME`,
 ```bash
 node test/smoke.mjs            # stdio smoke
 node test/smoke-http.mjs       # HTTP transport smoke
-node test/e2e-authoring.mjs    # full authoring cycle
-node test/golden-flows.mjs     # canonical descriptors + options/trigger-url
+node test/e2e-flows.mjs        # life of a flow: test, start, runs, versions, alias
+node test/e2e-copilot.mjs      # build_flow through Copilot (skips without it)
 node evals/run.mjs             # LLM eval suite (costs real model tokens)
 ```
 
 ## Things to know before changing code
 
-- `src/guide.ts` is generated — edit `docs/flow-authoring-guide.md` and run
-  `npm run gen:guide`.
+- `src/version.ts` is generated from `package.json` by `npm run build`.
 - Every tool must carry `title` and the applicable `readOnlyHint` /
   `destructiveHint`, keep its name ≤ 64 characters, and return failures as
   actionable `isError` results (see `safeHandler` / `describeError`).

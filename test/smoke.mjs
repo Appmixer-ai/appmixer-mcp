@@ -33,14 +33,15 @@ const text = r => r.content[0].text;
 const info = await client.callTool({ name: 'get_tenant_info', arguments: {} });
 if (info.isError) throw new Error(`get_tenant_info failed: ${text(info)}`);
 const tenant = JSON.parse(text(info));
-console.log(`get_tenant_info: core ${tenant.version}, supported: ${tenant.coreSupported}`);
+console.log(`get_tenant_info: core ${tenant.version}, supported: ${tenant.coreSupported}, copilot: ${tenant.copilotEnabled}`);
 if (tenant.coreSupported !== true) throw new Error(`Unsupported or unknown core version: ${tenant.version}`);
 
 // Start an account connection without finishing it: proves the ticket and
 // auth-url routes answer as connect_account expects. Nothing is created; the
 // ticket expires on its own.
-const slack = await client.callTool({ name: 'get_components', arguments: { app: 'appmixer.slack' } });
-if (!slack.isError && text(slack).includes('appmixer.slack.')) {
+const apps = await client.callTool({ name: 'list_apps', arguments: {} });
+if (apps.isError) throw new Error(`list_apps failed: ${text(apps)}`);
+if (JSON.parse(text(apps)).apps.some(app => app.name === 'appmixer.slack')) {
     const started = await client.callTool({ name: 'connect_account', arguments: { type: 'appmixer.slack' } });
     if (started.isError) throw new Error(`connect_account failed: ${text(started)}`);
     const { ticket, url, kind } = JSON.parse(text(started));

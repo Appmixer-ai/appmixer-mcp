@@ -163,8 +163,7 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
     server.registerTool('create_flow_version', {
         title: 'Create Flow Version',
         description: 'Snapshot the current state of a flow so it can be restored later. Take one ' +
-            'before rewriting a flow you did not build — update_flow replaces the descriptor and ' +
-            'there is no undo otherwise.',
+            'before a risky change to a flow you did not build. (build_flow snapshots on its own.)',
         inputSchema: {
             id: z.string().min(1).describe('The ID of the flow.'),
             label: z.string().max(255).optional().describe('Label for the snapshot, e.g. "before adding Slack step".')
@@ -267,70 +266,6 @@ export function registerDataTools(server: McpServer, client: AppmixerClient): vo
         });
     }));
 
-    // ---- Modifier catalogue ---------------------------------------------
-
-    server.registerTool('try_modifier', {
-        title: 'Try Modifier',
-        description: 'Evaluate a field value with its variables and modifier functions against ' +
-            'sample data, without running the flow (Studio: "Test" in the modifier editor). Use it ' +
-            'to check a g_* chain before update_flow. Pass the field\'s lambda template and its ' +
-            'modifiers entry exactly as in the descriptor.',
-        inputSchema: {
-            flow_id: z.string().min(1).describe('The flow the field belongs to (read for context).'),
-            component_id: z.string().min(1).optional().describe('The component the field belongs to.'),
-            template: z.string().describe('The field\'s value, e.g. "Hello {{{7f3c…}}}".'),
-            modifiers: z.record(z.string(), z.object({
-                variable: z.string(),
-                functions: z.array(z.unknown()).default([])
-            }).passthrough()).default({})
-                .describe('The field\'s modifiers: placeholder UUID → { variable, functions }.'),
-            sample: z.record(z.string(), z.unknown()).default({})
-                .describe('Sample values by variable path, e.g. {"$.<componentId>.out.email": "a@b.test"}.')
-        },
-        annotations: { readOnlyHint: true }
-    }, safeHandler(async ({ flow_id, component_id, template, modifiers, sample }) => {
-        const result = await client.transformModifiers({
-            template,
-            modifiers,
-            data: nestByPath(sample),
-            context: { flowId: flow_id, componentId: component_id }
-        });
-        return textResult(result.errors ? { result: result.result, errors: result.errors } : { result: result.result });
-    }));
-
-    server.registerTool('list_modifiers', {
-        title: 'List Modifiers',
-        description: 'List the modifier functions available on this tenant — the `g_*` functions ' +
-            'usable in a transform\'s `functions` array (g_length, g_jsonPath, g_formatDate …). ' +
-            'Check here instead of assuming a function exists.',
-        inputSchema: {
-            category: z.string().optional()
-                .describe('Filter by category, e.g. "text", "list", "date", "number", "object".'),
-            search: z.string().optional().describe('Filter by name or description substring.')
-        },
-        annotations: { readOnlyHint: true }
-    }, safeHandler(async ({ category, search }) => {
-        const catalogue = await client.getModifiers();
-        const needle = search?.toLowerCase();
-        const rows = Object.entries(catalogue.modifiers || {})
-            .map(([name, entry]) => ({
-                name,
-                label: entry.label,
-                categories: entry.category,
-                description: typeof entry.description === 'string'
-                    ? truncate(entry.description, 200) : entry.description
-            }))
-            .filter(row => !category
-                || (Array.isArray(row.categories) && row.categories.includes(category)))
-            .filter(row => !needle
-                || row.name.toLowerCase().includes(needle)
-                || String(row.description ?? '').toLowerCase().includes(needle));
-        return textResult({
-            count: rows.length,
-            categories: Object.keys(catalogue.categories || {}),
-            modifiers: rows
-        });
-    }));
 }
 
 /** Which components a flow gained, lost or changed going from `before` to `after` (layout ignored). */
@@ -350,19 +285,4 @@ export function diffDescriptors(before: Record<string, unknown>, after: Record<s
         .filter(id => id in after && comparable(before[id]) !== comparable(after[id]))
         .map(id => label(id, after[id]));
     return { identical: !added.length && !removed.length && !changed.length, added, removed, changed };
-}
-
-/** {"$.a.b": 1} → {"$": {"a": {"b": 1}}}, the sample data shape the modifier test expects. */
-export function nestByPath(values: Record<string, unknown>): Record<string, unknown> {
-    const root: Record<string, unknown> = {};
-    for (const [path, value] of Object.entries(values)) {
-        const parts = path.split('.');
-        let node = root;
-        parts.slice(0, -1).forEach(part => {
-            if (!node[part] || typeof node[part] !== 'object') node[part] = {};
-            node = node[part] as Record<string, unknown>;
-        });
-        node[parts[parts.length - 1]] = value;
-    }
-    return root;
 }

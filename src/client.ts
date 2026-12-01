@@ -100,6 +100,37 @@ export interface FlowTestBody {
     options?: Record<string, unknown>;
 }
 
+export interface CopilotChatBody {
+    message: string;
+    threadId?: string;
+    flowId?: string;
+}
+
+export interface CopilotEvent {
+    event: string;
+    data: unknown;
+}
+
+/** The latest turn of a Copilot thread, as core keeps it (run-state.ts RunView). */
+export interface CopilotRun {
+    runId: string;
+    status: 'running' | 'done' | 'error';
+    stopped?: boolean;
+    flowId?: string | null;
+    flowResult?: Record<string, unknown>;
+    error?: string;
+    usage?: { inputTokens: number; outputTokens: number };
+}
+
+export interface CopilotConversation {
+    threadId: string;
+    messages: { role: 'user' | 'assistant'; content: string }[];
+    run: CopilotRun | null;
+}
+
+/** Events after which a Copilot turn sends nothing more. */
+const COPILOT_END_EVENTS = new Set(['done', 'stopped', 'error']);
+
 /** SSE events are separated by a blank line; servers may use LF or CRLF. */
 const SSE_BLOCK_SEPARATOR = /\r?\n\r?\n/;
 
@@ -133,7 +164,6 @@ export class AppmixerClient {
 
     private token?: string;
     private refreshPromise?: Promise<string>;
-    private componentNames = new Map<string, Set<string>>();
     private tenantInfo?: Promise<TenantInfo>;
     /** The user group this client acts in (switch_context); undefined is the personal context. */
     private groupId?: string;
@@ -382,25 +412,6 @@ export class AppmixerClient {
         return this.request<Record<string, unknown>>('/user');
     }
 
-    /**
-     * Call a component's static function — the endpoint behind the `source`
-     * URLs in component manifests, which the Designer uses to resolve dynamic
-     * inspector options and output-port variables at runtime.
-     */
-    callComponentFunction(
-        type: string,
-        body: { componentId: string; properties?: Record<string, unknown>; messages?: Record<string, unknown> },
-        outPort?: string
-    ) {
-        const segments = type.split('.');
-        if (segments.length !== 4) {
-            throw new ApiError(`Invalid component type "${type}" (expected vendor.service.module.Component).`,
-                undefined, 'POST', `${this.config.baseUrl}/component/...`);
-        }
-        const path = `/component/${segments.map(encodeURIComponent).join('/')}`;
-        return this.request<unknown>(path, { method: 'POST', body, query: { outPort } });
-    }
-
     getTriggerUrl(componentId: string) {
         return this.request<unknown>(`/triggers/${encodeURIComponent(componentId)}/url`);
     }
@@ -572,25 +583,6 @@ export class AppmixerClient {
         return this.download(`/store/download/${encodeURIComponent(storeId)}`, { query: { format } });
     }
 
-    /**
-     * Evaluate a field template with its modifiers against sample data, as
-     * Studio's modifier editor does when testing. Reads the flow for context.
-     */
-    transformModifiers(body: {
-        template: string; modifiers: Record<string, unknown>; data: Record<string, unknown>;
-        context: { flowId: string; componentId?: string };
-    }) {
-        return this.request<{ result?: unknown; errors?: Record<string, unknown> }>(
-            '/modifiers/transform', { method: 'POST', body });
-    }
-
-    getModifiers() {
-        return this.request<{
-            categories?: Record<string, { label?: string }>;
-            modifiers?: Record<string, Record<string, unknown>>;
-        }>('/modifiers');
-    }
-
     getUnprocessedMessages(options: { flowId?: string; correlationId?: string; limit?: number; offset?: number } = {}) {
         return this.request<Record<string, unknown>[]>('/unprocessed-messages', {
             query: {
@@ -701,18 +693,6 @@ export class AppmixerClient {
         return this.request<Record<string, unknown>[]>('/apps/components', { query: { app } });
     }
 
-    /** Component type names of an app, cached for the lifetime of this client. */
-    async getComponentNames(app: string): Promise<Set<string>> {
-        const cached = this.componentNames.get(app);
-        if (cached) return cached;
-        const components = await this.getComponents(app);
-        const names = new Set(components
-            .map(component => component.name)
-            .filter((name): name is string => typeof name === 'string'));
-        this.componentNames.set(app, names);
-        return names;
-    }
-
     /** Start connecting an account: a ticket that ties the auth URL to its poll status. */
     createAuthTicket() {
         return this.request<{ ticket: string }>('/auth/ticket', { method: 'POST' });
@@ -760,25 +740,8 @@ export class AppmixerClient {
         return this.request<Record<string, unknown>[]>('/accounts');
     }
 
-    createFlow(body: Record<string, unknown>) {
-        return this.request<{ flowId: string }>('/flows', { method: 'POST', body });
-    }
-
-    updateFlow(id: string, body: Record<string, unknown>, options: { force?: boolean } = {}) {
-        return this.request<Record<string, unknown>>(`/flows/${encodeURIComponent(id)}`, {
-            method: 'PUT',
-            body,
-            query: options.force ? { forceUpdate: 'true' } : undefined
-        });
-    }
-
     validateFlow(id: string) {
         return this.request<{ errors?: unknown[] }>(`/flows/${encodeURIComponent(id)}/validate`);
-    }
-
-    fetchFlowVariables(flowId: string) {
-        return this.request<{ components?: Record<string, unknown>; flow?: unknown[] }>(
-            `/variables/${encodeURIComponent(flowId)}/fetch`, { method: 'POST', body: {} });
     }
 
     getFlowAccounts(flowId: string) {
@@ -789,6 +752,118 @@ export class AppmixerClient {
         return this.request(
             `/auth/component/${encodeURIComponent(componentId)}/${encodeURIComponent(accountId)}`,
             { method: 'PUT' });
+    }
+
+    // ---- Copilot (gridd/plugins/copilot): flows are built by the tenant's Copilot ----
+
+    /** Whether Copilot is configured on the tenant and enabled for this user's scope. */
+    async isCopilotEnabled(): Promise<boolean> {
+        try {
+            const { enabled } = await this.request<{ enabled?: boolean }>('/copilot/enabled');
+            return enabled === true;
+        } catch (err) {
+            // No Copilot plugin on this core.
+            if (err instanceof ApiError && err.status === 404) return false;
+            throw err;
+        }
+    }
+
+    /**
+     * One Copilot turn (POST /copilot/chat), read as Server-Sent Events until
+     * the turn ends or `waitMs` passes. Leaving early is safe: core finishes
+     * the turn on its own and keeps the outcome in the conversation
+     * (getCopilotConversation). `onEvent` sees each event as it arrives.
+     */
+    async copilotChat(
+        body: CopilotChatBody,
+        waitMs: number,
+        onEvent: (event: CopilotEvent) => void = () => {}
+    ): Promise<{ events: CopilotEvent[]; ended: boolean }> {
+        try {
+            return await this.streamCopilotChat(body, waitMs, onEvent);
+        } catch (err) {
+            if (err instanceof ApiError && err.status === 401 && this.canReauthenticate()) {
+                this.token = undefined;
+                return this.streamCopilotChat(body, waitMs, onEvent);
+            }
+            throw err;
+        }
+    }
+
+    private async streamCopilotChat(
+        body: CopilotChatBody,
+        waitMs: number,
+        onEvent: (event: CopilotEvent) => void
+    ): Promise<{ events: CopilotEvent[]; ended: boolean }> {
+        const token = await this.ensureToken();
+        const url = `${this.config.baseUrl}/copilot/chat`;
+        const { signal, done: clearTimer } = withTimeout(waitMs);
+        const events: CopilotEvent[] = [];
+        let ended = false;
+        try {
+            let response: Response;
+            try {
+                response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                        'Accept': 'text/event-stream'
+                    },
+                    body: JSON.stringify(body),
+                    signal
+                });
+            } catch (err) {
+                // The request went out, so the turn may well be running: report it as such.
+                if (signal.aborted) return { events, ended };
+                throw new ApiError(`Network error: ${(err as Error).message}`, undefined, 'POST', url);
+            }
+            if (!response.ok || !response.body) {
+                throw new ApiError(`${response.status} ${response.statusText}`,
+                    response.status, 'POST', url, await safeJson(response));
+            }
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            try {
+                while (!ended) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    let boundary;
+                    while (!ended && (boundary = SSE_BLOCK_SEPARATOR.exec(buffer)) !== null) {
+                        const block = buffer.slice(0, boundary.index);
+                        buffer = buffer.slice(boundary.index + boundary[0].length);
+                        const parsed = parseSseBlock(block);
+                        if (!parsed) continue;
+                        events.push(parsed);
+                        onEvent(parsed);
+                        ended = COPILOT_END_EVENTS.has(parsed.event);
+                    }
+                }
+            } catch (err) {
+                // Out of time or cancelled: the turn goes on in core; anything else is a fault.
+                if (!signal.aborted) {
+                    throw new ApiError(`Copilot stream failed: ${(err as Error).message}`, undefined, 'POST', url);
+                }
+            } finally {
+                await reader.cancel().catch(() => undefined);
+            }
+        } finally {
+            clearTimer();
+        }
+        return { events, ended };
+    }
+
+    /** A Copilot thread: its messages and the state of its latest turn. */
+    getCopilotConversation(threadId: string) {
+        return this.request<CopilotConversation>(`/copilot/conversations/${encodeURIComponent(threadId)}`);
+    }
+
+    /** Ask the running turn of a thread to stop; it stops at its next checkpoint. */
+    stopCopilotRun(threadId: string) {
+        return this.request<{ status?: string }>(`/copilot/chat/${encodeURIComponent(threadId)}/stop`,
+            { method: 'POST' });
     }
 
     /**

@@ -38,8 +38,9 @@ jobs:
           fi
           node test/smoke.mjs
           node test/smoke-http.mjs
-          node test/e2e-authoring.mjs
+          node test/e2e-flows.mjs
           node test/e2e-data.mjs
-          node test/golden-flows.mjs
+          # Skips itself when Copilot is not enabled for the CI user.
+          node test/e2e-copilot.mjs
           # Skips itself on a tenant without the appmixer.ai.mcptools module.
           node test/e2e-gateway.mjs
